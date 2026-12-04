@@ -96,7 +96,7 @@ Os números que saem dessa física, medidos por `stepVehicle` em passos de 1/240
 - **As zonas de DRS são detectadas pelas retas** (curvatura baixa por pelo menos 400 m, abrindo 90 m depois da saída da curva), não copiadas das zonas oficiais. Também não existe a regra de estar a um segundo do carro da frente, porque cada carro corre sozinho.
 - **A linha de largada é estimada** ao longo da reta principal: o conjunto de dados dos traçados não marca a linha.
 - **O relevo vem de modelos de elevação por satélite**, suavizado, e os testes exigem que o desnível fique a menos de 35% do conhecido. Mônaco é a exceção: os modelos leem os telhados, então o perfil foi feito à mão a partir de cotas aproximadas.
-- **O relevo dos satélites tem ruído, e nas retas rápidas ele foi aparado.** O modelo de elevação deixa pequenas lombadas onde a pista real é plana, e a 350 km/h uma lombada com 1 km de raio tira quase todo o peso do carro. O importador dirige cada circuito com o piloto de referência e, onde ele passa de 250 km/h, rebaixa as lombadas que tirariam mais de 0,45 g, arredondando o topo no raio que essa velocidade pede. Subidas, descidas, compressões e trechos mais lentos ficam como vieram do satélite, e o desnível de cada circuito muda no máximo 0,1 m. Antes, a aceleração vertical caía a 0,0 g num ponto da reta principal do Bahrein, a 0,1 g em Interlagos e a 0,15 g em Spa. Agora o menor valor acima de 250 km/h é 0,55 g, no Bahrein, e o teste exige pelo menos 0,5 g.
+- **O relevo dos satélites tem ruído, e nas retas rápidas ele foi aparado.** O modelo de elevação deixa pequenas lombadas onde a pista real é plana, e a 350 km/h uma lombada com 1 km de raio tira quase todo o peso do carro. O importador dirige cada circuito com o piloto de referência. Onde ele passa de 250 km/h e uma lombada tiraria mais de 0,45 g, o importador rebaixa o topo dela até o raio que a velocidade de cada ponto pede. A pista só desce, nunca sobe. Abaixo de 200 km/h ela fica exatamente como veio do satélite. Entre 200 e 250 km/h ela pode descer, com o limite de curva que a velocidade ali pede, para a lombada rebaixada reencontrar a estrada sem uma quina: no máximo 0,57 m, em Spielberg. O desnível de todos os circuitos fica igual, e a rampa máxima só muda em Ímola (de 10,9% para 10,7%) e no Bahrein (de 5,8% para 5,3%). Antes, a aceleração vertical caía a 0,0 g num ponto da reta principal do Bahrein, a 0,1 g em Interlagos e a 0,15 g em Spa. Agora o menor valor acima de 250 km/h é 0,57 g, em Interlagos, e o teste exige pelo menos 0,5 g.
 - **Uma largura nominal por circuito**, a mesma na volta inteira. As zebras são cenário, não entram na física.
 - **Sem colisão entre carros**: cada um corre sozinho, e o resultado de um piloto depende só da rede dele e do circuito.
 - **Um composto de pneu.** A cor da faixa no pneu é só visual.
@@ -161,7 +161,7 @@ Saída de `npm run reference` (a volta lançada é a melhor das voltas 2 e 3, pa
 |---|---|---|---|---|---|---|---|
 | Interlagos | Brasil | 4,309 km | 15 | 42 m | 79,1 s | 70 s | +13,0% |
 | Monza | Itália | 5,793 km | 11 | 18 m | 85,7 s | 79 s | +8,4% |
-| Spa-Francorchamps | Bélgica | 7,004 km | 19 | 105 m | 115,2 s | 101 s | +14,0% |
+| Spa-Francorchamps | Bélgica | 7,004 km | 19 | 105 m | 115,1 s | 101 s | +14,0% |
 | Silverstone | Reino Unido | 5,891 km | 18 | 12 m | 99,8 s | 85 s | +17,4% |
 | Mônaco | Mônaco | 3,337 km | 19 | 41 m | 77,4 s | 70 s | +10,5% |
 | Spielberg | Áustria | 4,318 km | 10 | 69 m | 72,9 s | 64 s | +13,9% |

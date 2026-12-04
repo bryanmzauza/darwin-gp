@@ -497,10 +497,13 @@ const CREST_AIM = 0.9;
 /** Rounds of cutting crests, rebuilding the track and driving it again, before giving up. */
 const CREST_ROUNDS = 5;
 /**
- * How far the track spreads the vertical curvature of a point, m: buildTrack smooths the profile
- * over ±2 samples and the curvature over ±3 more, plus the sample either side it takes to measure it.
+ * Samples driven slower than this, m/s (200 km/h), keep their height exactly. It sits below
+ * FAST_SPEED because the track's smoothing carries the bend at a point some 30 m either way: with
+ * the edge at 250 km/h, the convex kink where a lowered crest rejoins the road (Spielberg, 3578 m),
+ * or a crest whose sharpest part is driven just under 250 km/h (Spa, 5129 m), still unloads the
+ * car above 250 km/h. At 230 km/h Spielberg still failed; at 200 km/h every circuit passes.
  */
-const CREST_BLUR = 30;
+const CREST_ANCHOR_SPEED = 200 / 3.6;
 
 interface Crests {
   /** Rounds of cutting it took: 0 when nothing had to change. */
@@ -534,56 +537,69 @@ function runs(n: number, inside: (k: number) => boolean): number[][] {
 }
 
 /**
- * The highest profile under `z` (one sample every `step` metres round the lap) made of arcs that
- * bend down by `kappa` (1/m): a morphological opening by a parabola. Every crest sharper than
- * that becomes the arc that fits under it, meeting the old profile tangentially; slopes, dips and
- * gentler crests stay exactly where they were.
+ * Lowers `z` (one sample every `step` metres round the lap) on a run of consecutive samples to the
+ * highest profile under it whose convex curvature at each sample k of the run is at most
+ * `kappa(k)` (1/m), the samples either side of the run staying where they are. Taking away a
+ * profile that bends down by exactly kappa leaves a condition of plain convexity, and the highest
+ * convex profile under a set of points is their lower convex hull: so that is exact, in one pass.
+ * Where z already keeps to the limit it touches the hull and does not move.
  */
-function openProfile(z: number[], kappa: number, step: number): number[] {
+function capCurvature(z: number[], run: number[], kappa: (k: number) => number, step: number): void {
   const n = z.length;
-  const at = (k: number) => ((k % n) + n) % n;
-  const lowest = Math.min(...z);
-  // Past this many samples from its top, an arc is below the whole lap and decides nothing.
-  const reach = (top: number) => Math.min(Math.floor(n / 2), Math.floor(Math.sqrt((2 * (top - lowest)) / kappa) / step));
-  const drop = (d: number) => (kappa * (d * step) ** 2) / 2;
-  // The top of the highest arc over each sample that stays under the profile all the way...
-  const tops = z.map((height, c) => {
-    let top = height;
-    for (let d = 1; d <= reach(height); d++) top = Math.min(top, z[at(c - d)] + drop(d), z[at(c + d)] + drop(d));
-    return top;
-  });
-  // ...and the profile those arcs make together.
-  const out = z.map(() => -Infinity);
-  tops.forEach((top, c) => {
-    for (let d = -reach(top); d <= reach(top); d++) out[at(c + d)] = Math.max(out[at(c + d)], top - drop(d));
-  });
-  return out.map((height, k) => Math.min(height, z[k]));
+  const ks = [(run[0] - 1 + n) % n, ...run, (run[run.length - 1] + 1) % n];
+  // A profile bending down by exactly kappa at every sample of the run, and what z has over it.
+  const bend = [0, 0];
+  for (let j = 1; j < ks.length - 1; j++) bend.push(2 * bend[j] - bend[j - 1] - kappa(ks[j]) * step * step);
+  const over = ks.map((k, j) => z[k] - bend[j]);
+  // Lower convex hull of the points (j, over[j]); both ends are always on it.
+  const hull: number[] = [];
+  for (let j = 0; j < ks.length; j++) {
+    while (hull.length >= 2) {
+      const a = hull[hull.length - 2];
+      const b = hull[hull.length - 1];
+      if ((over[b] - over[a]) * (j - a) < (over[j] - over[a]) * (b - a)) break;
+      hull.pop();
+    }
+    hull.push(j);
+  }
+  for (let h = 0; h + 1 < hull.length; h++) {
+    const [a, b] = [hull[h], hull[h + 1]];
+    for (let j = a + 1; j < b; j++) {
+      const height = bend[j] + over[a] + ((over[b] - over[a]) * (j - a)) / (b - a);
+      if (height < z[ks[j]] - 1e-9) z[ks[j]] = height;
+    }
+  }
 }
 
 /**
  * The elevation models leave bumps a few tens of centimetres high on straights that are flat in
  * reality, and at 350 km/h a crest of 1 km radius takes nearly all the weight off the car. So
- * where the reference driver goes faster than FAST_SPEED, a crest needs a radius of at least
- * v² / (CREST_UNLOADING g), v being the fastest it drives there. The driven speed, not its speed
+ * wherever the reference driver goes faster than FAST_SPEED, the road may bend down by at most
+ * CREST_UNLOADING g / v², v being the fastest it drives there. The driven speed, not its speed
  * plan: the plan has no acceleration limit and is back at top speed right after every slow
  * corner, so it would cut real hilltops the car crosses slowly, like the one at turn 1 of COTA.
- * Each crest of the track as built (`build`) that is sharper is cut down in the profile `z` (one
- * sample every `step` metres from the line) to the arc of the radius its fastest point needs
- * (openProfile). Only those crests change: dips, climbs, descents and every crest that is gentle
- * enough, or slower, stay as they were. Lowering a crest can change the speeds (more grip in a
- * fast bend over it), so the track is rebuilt, driven and checked again, at most CREST_ROUNDS
- * times. The cut goes round the closed lap: the lap still ends at the level it starts.
+ * Where the track as built (`build`) breaks that limit, the stretch around it driven above
+ * CREST_ANCHOR_SPEED is lowered, in the profile `z` (one sample every `step` metres from the
+ * line), to the highest profile under it that bends down at each sample by at most CREST_AIM
+ * times the limit for the speed driven there (capCurvature). The samples either side, slower than
+ * CREST_ANCHOR_SPEED, hold it in place: every sample driven below 200 km/h keeps its height
+ * exactly, and so does every stretch that keeps to the limit. Between 200 and 250 km/h a sample
+ * is held to the limit for its own speed, like the faster ones, which lets the lowered crest
+ * rejoin the road smoothly; inside a stretch, the road goes down only around crests sharper than
+ * the aim. Lowering a crest can change the speeds (more grip in a fast bend over it), so the track
+ * is rebuilt, driven and checked again, at most CREST_ROUNDS times. Heights only go down and the
+ * slow samples never move, so the lap still ends at the level it starts.
  */
 function limitCrests(z: number[], step: number, build: () => Track): Crests {
   const g = defaultConfig.car.gravity;
   const n = z.length;
   const original = z.slice();
-  const blur = Math.round(CREST_BLUR / step);
   for (let round = 0; ; round++) {
     const track = build();
     const { speedAt, offAt } = referenceDrive(track, defaultConfig, 3);
-    // The curvature each crest that breaks the limit may keep, on the samples of z that shape it.
-    const allowed = new Float64Array(n);
+    const speed = (k: number) => speedAt[Math.round((k * track.n) / n) % track.n];
+    // Samples of z under a point of the track as built that breaks the limit.
+    const broken = new Uint8Array(n);
     let worst = 0;
     let worstAt = 0;
     for (let i = 0; i < track.n; i++) {
@@ -592,26 +608,20 @@ function limitCrests(z: number[], step: number, build: () => Track): Crests {
       const unloading = (-track.vcurv[i] * v * v) / g;
       if (unloading > worst) [worst, worstAt] = [unloading, i * track.spacing];
       if (unloading <= CREST_UNLOADING) continue;
-      const kappa = (CREST_AIM * CREST_UNLOADING * g) / (v * v);
+      // The two samplings differ in step by a fraction: mark the neighbours too.
       const k = Math.round((i * n) / track.n);
-      for (let d = -blur; d <= blur; d++) {
-        const j = (((k + d) % n) + n) % n;
-        allowed[j] = allowed[j] ? Math.min(allowed[j], kappa) : kappa;
-      }
+      for (let d = -1; d <= 1; d++) broken[(k + d + n) % n] = 1;
     }
     let changed = false;
     if (worst > CREST_UNLOADING && round < CREST_ROUNDS) {
+      const stretches = runs(n, (k) => speed(k) > CREST_ANCHOR_SPEED);
+      if (stretches.length === 1 && stretches[0].length === n) throw new Error('the reference driver never slowed below 200 km/h');
       const before = z.slice();
-      for (const crest of runs(n, (k) => allowed[k] > 0)) {
-        const open = openProfile(before, Math.min(...crest.map((k) => allowed[k])), step);
-        const inCrest = new Uint8Array(n);
-        for (const k of crest) inCrest[k] = 1;
-        for (const cut of runs(n, (k) => open[k] < before[k] - 1e-9)) {
-          if (!cut.some((k) => inCrest[k])) continue;
-          for (const k of cut) z[k] = Math.min(z[k], open[k]);
-          changed = true;
-        }
+      for (const stretch of stretches) {
+        if (!stretch.some((k) => broken[k])) continue;
+        capCurvature(z, stretch, (k) => (CREST_AIM * CREST_UNLOADING * g) / speed(k) ** 2, step);
       }
+      changed = z.some((height, k) => height !== before[k]);
     }
     if (!changed) {
       const cut = runs(n, (k) => z[k] < original[k] - 1e-9).length;
