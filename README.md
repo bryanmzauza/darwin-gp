@@ -65,7 +65,7 @@ O carro é um **modelo de bicicleta dinâmico** (um eixo dianteiro e um traseiro
 | Círculo de atrito | A aderência usada para frear ou acelerar não fica disponível para fazer a curva. |
 | Motor e câmbio | 620 kW do motor a combustão, limitado pela curva de fluxo de combustível do regulamento, mais 120 kW do MGU-K. Oito marchas com troca sem interrupção acima de 12 200 rpm; corte em 12 500 rpm. |
 | Aerodinâmica | Arrasto com CdA de 1,5 m² e downforce com ClA de 5,0 m², 44% na frente. |
-| DRS | Só abre dentro de uma zona de DRS, com o acelerador no fundo e pouca força lateral. Tira 18% do arrasto e 20% do downforce traseiro, o flap leva 0,2 s, e fecha quando o piloto freia, alivia ou entra na curva. Um flap que começou a fechar só reabre dentro de uma zona. |
+| DRS | Só abre dentro de uma zona de DRS, acima de 100 km/h, com o acelerador no fundo e pouca força lateral. Tira 18% do arrasto e 20% do downforce traseiro, o flap leva 0,2 s, e fecha quando o piloto freia, alivia ou entra na curva. Um flap que começou a fechar só reabre dentro de uma zona. |
 | Freios | 52 kN com o pedal no fundo, 57% na frente, sempre limitados pela aderência. Disco frio morde menos. |
 | Temperatura e desgaste dos pneus | O escorregamento e a flexão da carcaça esquentam, o ar esfria. A aderência é máxima perto de 100 °C e cai fora dessa janela; o desgaste cresce com o escorregamento e mais rápido acima de 110 °C. |
 | Combustível e bateria | O consumo é proporcional à potência do motor (até 100 kg/h) e a massa do carro cai junto. A bateria de 4 MJ entrega com o pé no fundo e recupera na frenagem; abaixo de 2 MJ o MGU-K entrega menos. |

@@ -192,6 +192,8 @@ const BRAKE_COOL_SPEED = 2.5;
 /** DRS: the flap takes this long to open or close, s, and stays shut above this lateral g. */
 const DRS_TRAVEL = 0.2;
 const DRS_MAX_LATERAL_G = 1;
+/** Below this speed, m/s, the flap does not open: the grid sits inside a DRS zone. */
+const DRS_MIN_SPEED = 100 / 3.6;
 
 /** With the clutch slipping at a standstill, the engine is held between these revs. */
 const IDLE_RPM = 4000;
@@ -335,12 +337,14 @@ export function stepVehicle(
   s.throttle = throttle;
   s.brake = brake;
 
-  // DRS opens only where the rules allow it, and only with the throttle floored on a straight;
-  // once fully open it stays open to the end of the straight, and shuts the moment the driver
-  // brakes, lifts or turns in. A flap that has started to close cannot reopen outside a zone.
+  // DRS opens only where the rules allow it, above DRS_MIN_SPEED (so not on the grid), and only
+  // with the throttle floored on a straight; once fully open it stays open to the end of the
+  // straight, and shuts the moment the driver brakes, lifts or turns in. A flap that has started
+  // to close cannot reopen outside a zone.
   const flat = throttle >= 0.99 && Math.abs(s.tyreAy) < DRS_MAX_LATERAL_G * g;
   const flapStep = dt / DRS_TRAVEL;
-  if (flat && (drsZone || s.drs >= 1)) s.drs = s.drs + flapStep < 1 ? s.drs + flapStep : 1;
+  const mayOpen = drsZone && s.vx >= DRS_MIN_SPEED;
+  if (flat && (mayOpen || s.drs >= 1)) s.drs = s.drs + flapStep < 1 ? s.drs + flapStep : 1;
   else s.drs = s.drs - flapStep > 0 ? s.drs - flapStep : 0;
 
   const speedSq = vx * vx + vy * vy;

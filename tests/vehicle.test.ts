@@ -319,6 +319,16 @@ describe('the car state', () => {
     assert.equal(car.drs, 0);
   });
 
+  it('keeps the DRS shut below 100 km/h, even floored in a DRS zone', () => {
+    const car = createVehicle(p, 0, 0, 0);
+    while (car.vx < kmh(98)) {
+      stepVehicle(car, 1, flat, p, dt, true);
+      assert.equal(car.drs, 0, `open at ${(car.vx * 3.6).toFixed(0)} km/h`);
+    }
+    run(car, 1, 2, flat, true);
+    assert.equal(car.drs, 1);
+  });
+
   it('gives every car its own tyres, discs and wheel loads', () => {
     const a = createVehicle(p, 0, 0, 0);
     const b = createVehicle(p, 0, 0, 0);
