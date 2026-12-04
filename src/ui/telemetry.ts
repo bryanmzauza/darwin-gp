@@ -1,7 +1,7 @@
 import type { SimConfig } from '../core/config';
 import type { Car } from '../core/simulation';
 import type { Track } from '../core/track';
-import { topSpeed } from '../core/vehicle';
+import { DRS_MIN_SPEED, topSpeed } from '../core/vehicle';
 import { colorRamp, colors, decimal, FONT, pick, prepare } from './canvas';
 
 /** Seconds of history in the rolling traces and in the g-g trail. */
@@ -449,11 +449,11 @@ export class Telemetry {
     this.title(ctx, b, 'AERO', `arrasto ${decimal(car.drag / 1000, 1)} kN`);
     const left = b.x + 10;
     const right = b.x + b.w - 10;
-    const zone = track.drs[car.index] === 1;
+    const canOpen = track.drs[car.index] === 1 && car.vx >= DRS_MIN_SPEED;
 
-    // Left: the pill lights up green when the flap opens, and is outlined in green inside a DRS
-    // zone. Right: downforce, in newtons and as a multiple of the car's weight (the ratio that
-    // makes an F1 corner).
+    // Left: the pill lights up green when the flap opens, and is outlined in green where it may
+    // open (a DRS zone, fast enough). Right: downforce, in newtons and as a multiple of the car's
+    // weight (the ratio that makes an F1 corner).
     const pillH = 18;
     const pillW = 42;
     const spare = Math.max(0, b.h - 66) * 0.3;
@@ -467,16 +467,16 @@ export class Telemetry {
       ctx.globalAlpha = 1;
     }
     ctx.lineWidth = 1;
-    ctx.strokeStyle = car.drs > 0.02 || zone ? colors.greenOnAsphalt : colors.faint;
+    ctx.strokeStyle = car.drs > 0.02 || canOpen ? colors.greenOnAsphalt : colors.faint;
     ctx.stroke();
     ctx.font = `700 12px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = car.drs > 0.5 ? colors.ink : zone ? colors.greenOnAsphalt : colors.dim;
+    ctx.fillStyle = car.drs > 0.5 ? colors.ink : canOpen ? colors.greenOnAsphalt : colors.dim;
     ctx.fillText('DRS', left + pillW / 2 + 0.5, pillY + 13.5);
     ctx.font = `11px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillStyle = car.drs > 0.5 || zone ? colors.greenOnAsphalt : colors.dim;
-    ctx.fillText(car.drs > 0.5 ? 'aberto' : zone ? 'pode abrir' : 'fechado', left, pillY + pillH + 17);
+    ctx.fillStyle = car.drs > 0.5 || canOpen ? colors.greenOnAsphalt : colors.dim;
+    ctx.fillText(car.drs > 0.5 ? 'aberto' : canOpen ? 'pode abrir' : 'fechado', left, pillY + pillH + 17);
 
     const weight = (this.cfg.car.mass + car.fuel) * this.cfg.car.gravity;
     ctx.textAlign = 'right';

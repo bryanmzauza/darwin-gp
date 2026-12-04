@@ -193,7 +193,7 @@ const BRAKE_COOL_SPEED = 2.5;
 const DRS_TRAVEL = 0.2;
 const DRS_MAX_LATERAL_G = 1;
 /** Below this speed, m/s, the flap does not open: the grid sits inside a DRS zone. */
-const DRS_MIN_SPEED = 100 / 3.6;
+export const DRS_MIN_SPEED = 100 / 3.6;
 
 /** With the clutch slipping at a standstill, the engine is held between these revs. */
 const IDLE_RPM = 4000;
