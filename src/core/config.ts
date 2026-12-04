@@ -44,6 +44,11 @@ export interface SimConfig {
   minAverageSpeed: number;
 
   car: VehicleParams;
+  /**
+   * What output 1 drives: 'speed', the speed the driver wants, which the foot turns into throttle
+   * or brake; 'pedals', the pedal itself (−1 full brake … +1 full throttle).
+   */
+  controls: 'speed' | 'pedals';
   /** The speed output maps [-1, 1] to [0, maxTargetSpeed], m/s. */
   maxTargetSpeed: number;
   /** Pedal per m/s of difference between the wanted and the actual speed. */
@@ -83,6 +88,7 @@ export const defaultConfig: SimConfig = {
   minAverageSpeed: 15,
 
   car: defaultVehicle,
+  controls: 'speed',
   maxTargetSpeed: 100,
   pedalGain: 0.5,
   steerRate: 3,

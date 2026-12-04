@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { defaultConfig } from '../src/core/config';
 import { forward, genomeSize, outputBiasIndex } from '../src/core/network';
 import { createRng } from '../src/core/rng';
-import { Episode, INPUT_LABELS, inputLabels, netShape, OUTPUT_LABELS, scoreCar } from '../src/core/simulation';
+import { Episode, INPUT_LABELS, inputLabels, netShape, OUTPUT_LABELS, outputLabels, scoreCar } from '../src/core/simulation';
 import { buildTrack, castRay, inspectTrack, project, type ControlPoint, type Projection } from '../src/core/track';
 import { DEFAULT_TRACK_ID, generateTrack, trackById } from '../src/core/tracks';
 import { Trainer } from '../src/core/trainer';
@@ -321,6 +321,27 @@ describe('simulation', () => {
     const episode = new Episode(trackById('interlagos'), [genome], cfg);
     episode.runToEnd();
     assert.equal(episode.cars[0].status, 'crashed');
+  });
+
+  it('drives the pedals directly when controls are pedals', () => {
+    const c = { ...defaultConfig, controls: 'pedals' as const };
+    const shape = netShape(c);
+    const floored = new Float32Array(genomeSize(shape));
+    floored[outputBiasIndex(shape, 1)] = 5; // output 1 saturates at +1
+    const braking = new Float32Array(genomeSize(shape));
+    braking[outputBiasIndex(shape, 1)] = -5;
+    const go = new Episode(trackById('interlagos'), [floored], c);
+    const stay = new Episode(trackById('interlagos'), [braking], c);
+    for (let i = 0; i < 60; i++) { go.step(); stay.step(); }
+    assert.equal(go.cars[0].pedal, 1);
+    assert.ok(go.cars[0].vx > 5);
+    assert.equal(stay.cars[0].pedal, -1);
+    assert.ok(stay.cars[0].vx < 0.1);
+  });
+
+  it('names output 1 after what it drives', () => {
+    assert.equal(outputLabels(defaultConfig)[1], 'vel. alvo');
+    assert.equal(outputLabels({ ...defaultConfig, controls: 'pedals' })[1], 'pedal');
   });
 });
 

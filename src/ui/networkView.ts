@@ -1,6 +1,6 @@
 import type { SimConfig } from '../core/config';
 import { weightHiddenOutput, weightInputHidden, type NetShape } from '../core/network';
-import { INPUT_LABELS, memoryCells, OUTPUT_LABELS, type Car } from '../core/simulation';
+import { INPUT_LABELS, memoryCells, outputLabels, type Car } from '../core/simulation';
 import { alphaRamp, colors, decimal, FONT, liveryColors, pick, prepare } from './canvas';
 
 /** Diverging pair, tuned for the asphalt background: blue pushes up, orange pushes down. */
@@ -44,6 +44,7 @@ export class NetworkView {
   private height = 0;
   private shape: NetShape | null = null;
   private groups: Group[] = [];
+  private outputNames: string[] = [];
   /** Layout, rebuilt when the canvas size or the network shape changes. */
   private font = 12;
   private inputX = 0;
@@ -67,6 +68,7 @@ export class NetworkView {
     this.height = height;
     this.shape = shape;
     this.groups = inputGroups(this.cfg, shape.inputs);
+    this.outputNames = outputLabels(this.cfg);
     const pad = 12;
     const top = 40;
     const bottom = height - 30;
@@ -80,8 +82,8 @@ export class NetworkView {
     let labelWidth = 0;
     for (let i = 0; i < shape.inputs; i++) labelWidth = Math.max(labelWidth, ctx.measureText(this.label(i)).width);
     ctx.font = `600 12px ${FONT}`;
-    let outputWidth = ctx.measureText('000 km/h').width;
-    for (const label of OUTPUT_LABELS) outputWidth = Math.max(outputWidth, ctx.measureText(label).width);
+    let outputWidth = ctx.measureText(this.cfg.controls === 'pedals' ? 'freio 100%' : '000 km/h').width;
+    for (const label of this.outputNames) outputWidth = Math.max(outputWidth, ctx.measureText(label).width);
     this.inputX = pad + labelWidth + 10;
     this.outputX = width - pad - outputWidth - 13;
     this.hiddenX = (this.inputX + this.outputX) / 2;
@@ -169,9 +171,12 @@ export class NetworkView {
     ctx.textAlign = 'left';
     const steer = car.outputs[0];
     const target = ((car.outputs[1] + 1) / 2) * this.cfg.maxTargetSpeed * 3.6;
+    const pedal = car.pedal;
     const meaning = [
       Math.abs(steer) < 0.03 ? 'reto' : `${Math.round(Math.abs(steer) * 100)}% ${steer > 0 ? 'dir.' : 'esq.'}`,
-      `${Math.round(target)} km/h`,
+      this.cfg.controls === 'pedals'
+        ? Math.abs(pedal) < 0.03 ? 'solto' : `${pedal > 0 ? 'acel.' : 'freio'} ${Math.round(Math.abs(pedal) * 100)}%`
+        : `${Math.round(target)} km/h`,
       // Memory cells have no meaning of their own: the value the network wrote for its next step.
       ...Array.from(car.outputs.subarray(2), (value) => decimal(value, 2)),
     ];
@@ -179,7 +184,7 @@ export class NetworkView {
       const x = this.outputX + 12;
       ctx.font = `600 12px ${FONT}`;
       ctx.fillStyle = colors.paper;
-      ctx.fillText(OUTPUT_LABELS[k] ?? `saída ${k + 1}`, x, this.outputY[k] - 7);
+      ctx.fillText(this.outputNames[k] ?? `saída ${k + 1}`, x, this.outputY[k] - 7);
       ctx.font = `12px ${FONT}`;
       ctx.fillStyle = colors.dim;
       ctx.fillText(meaning[k] ?? '', x, this.outputY[k] + 8);

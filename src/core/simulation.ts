@@ -42,7 +42,7 @@ function memoryLabels(cfg: SimConfig): string[] {
 }
 
 export function outputLabels(cfg: SimConfig): string[] {
-  return ['volante', 'vel. alvo', ...memoryLabels(cfg)];
+  return ['volante', cfg.controls === 'pedals' ? 'pedal' : 'vel. alvo', ...memoryLabels(cfg)];
 }
 
 export const INPUT_LABELS: string[] = inputLabels(defaultConfig);
@@ -57,9 +57,9 @@ export interface Car extends VehicleState {
   roll: number;
   /** Total speed, m/s. */
   speed: number;
-  /** Speed the network asked for (m/s)… */
+  /** Speed the network asked for (m/s), NaN when it drives the pedals itself… */
   targetSpeed: number;
-  /** …and the pedal that produced (−1 full brake … +1 full throttle). */
+  /** …and the pedal (−1 full brake … +1 full throttle). */
   pedal: number;
   status: CarStatus;
   /** Metres travelled along the lap since the start (can go negative when driving backwards). */
@@ -284,14 +284,21 @@ export class Episode {
       // Memory cells: what the network wrote on the previous step (zero when the race starts).
       for (let m = 2; m < this.shape.outputs; m++) inputs[k++] = car.outputs[m];
 
-      // Decide. Output 0 is the steering wheel; output 1 is the speed the driver wants right now.
-      // The driver's foot turns that speed into throttle or brake. Everything after that is
-      // physics: grip, downforce, tyres, brakes and weight transfer decide whether the car makes it.
+      // Decide. Output 0 is the steering wheel; output 1 is the speed the driver wants right now,
+      // which the driver's foot turns into throttle or brake, or with `controls: 'pedals'` the
+      // pedal itself. Everything after that is physics: grip, downforce, tyres, brakes and weight
+      // transfer decide whether the car makes it.
       forward(car.genome, this.shape, inputs, car.hidden, car.outputs);
-      car.targetSpeed = ((car.outputs[1] + 1) / 2) * cfg.maxTargetSpeed;
       const maxSteerStep = cfg.steerRate * dt;
       car.steer += Math.max(-maxSteerStep, Math.min(maxSteerStep, car.outputs[0] - car.steer));
-      const pedal = Math.max(-1, Math.min(1, (car.targetSpeed - car.vx) * cfg.pedalGain));
+      let pedal: number;
+      if (cfg.controls === 'pedals') {
+        car.targetSpeed = NaN;
+        pedal = clamp(car.outputs[1], 1);
+      } else {
+        car.targetSpeed = ((car.outputs[1] + 1) / 2) * cfg.maxTargetSpeed;
+        pedal = Math.max(-1, Math.min(1, (car.targetSpeed - car.vx) * cfg.pedalGain));
+      }
       car.pedal = pedal;
 
       sampleRoad(track, car.seg, car.u, car.lateral, road);

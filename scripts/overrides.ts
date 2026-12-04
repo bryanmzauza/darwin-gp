@@ -8,6 +8,7 @@ import type { SimConfig } from '../src/core/config';
 const readers: { [K in keyof SimConfig]?: (value: string) => SimConfig[K] | undefined } = {
   positionSensors: (value) => (value === 'true' ? true : value === 'false' ? false : undefined),
   memory: (value) => (value === 'none' || value === 'elman' || value === 'cells' ? value : undefined),
+  controls: (value) => (value === 'speed' || value === 'pedals' ? value : undefined),
 };
 
 /** Reads `key=value,key=value` (empty: no overrides) into the fields of SimConfig it changes. */
