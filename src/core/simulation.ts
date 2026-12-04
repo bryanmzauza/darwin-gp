@@ -6,12 +6,18 @@ import { createVehicle, stepVehicle, tyreCondition, type VehicleState } from './
 export type CarStatus = 'running' | 'crashed' | 'spun' | 'stalled' | 'finished' | 'timeout';
 
 /**
- * What the network reads besides the distance rays, in order: speed, sideways drift, yaw rate,
+ * What the network reads besides the distance rays, in order: where the car sits across the road
+ * and the angle it makes with it (only with `positionSensors`), speed, sideways drift, yaw rate,
  * longitudinal and lateral acceleration, steering position, how tight the road gets in each
  * stretch of the track map, slope and banking ahead, grip left in the front and rear tyres, DRS.
  */
 export function inputCount(cfg: SimConfig): number {
-  return cfg.rayAngles.length + 6 + (cfg.mapAhead.length - 1) + 2 + 3;
+  return cfg.rayAngles.length + (cfg.positionSensors ? 2 : 0) + 6 + (cfg.mapAhead.length - 1) + 2 + 3 + memoryCells(cfg);
+}
+
+/** With memory cells, the network has this many extra outputs that come back as its last inputs. */
+export function memoryCells(cfg: SimConfig): number {
+  return cfg.memory === 'cells' ? 2 : 0;
 }
 
 /** Short pt-BR names of the network's inputs, for the interface. */
@@ -23,14 +29,24 @@ export function inputLabels(cfg: SimConfig): string[] {
   const map = cfg.mapAhead.slice(1).map((distance) => `curva até ${distance} m`);
   return [
     ...rays,
+    ...(cfg.positionSensors ? ['posição lateral', 'ângulo c/ pista'] : []),
     'velocidade', 'deriva', 'guinada', 'acel. long.', 'acel. lateral', 'volante',
     ...map,
     'rampa adiante', 'incl. lateral', 'pneus diant.', 'pneus tras.', 'DRS',
+    ...memoryLabels(cfg),
   ];
 }
 
+function memoryLabels(cfg: SimConfig): string[] {
+  return Array.from({ length: memoryCells(cfg) }, (_, m) => `memória ${m + 1}`);
+}
+
+export function outputLabels(cfg: SimConfig): string[] {
+  return ['volante', 'vel. alvo', ...memoryLabels(cfg)];
+}
+
 export const INPUT_LABELS: string[] = inputLabels(defaultConfig);
-export const OUTPUT_LABELS: string[] = ['volante', 'vel. alvo'];
+export const OUTPUT_LABELS: string[] = outputLabels(defaultConfig);
 
 export interface Car extends VehicleState {
   id: number;
@@ -61,7 +77,10 @@ export interface Car extends VehicleState {
   bestLap: number;
   stallClock: number;
   stallReference: number;
-  /** Network activations, kept for the UI. */
+  /**
+   * Network activations, kept for the UI. With memory they are also the network's state, which
+   * every race starts at zero: `hidden` for the recurrent network, `outputs` for memory cells.
+   */
   inputs: Float32Array;
   hidden: Float32Array;
   outputs: Float32Array;
@@ -78,7 +97,7 @@ export interface Score {
 }
 
 export function netShape(cfg: SimConfig): NetShape {
-  return { inputs: inputCount(cfg), hidden: cfg.hidden, outputs: 2 };
+  return { inputs: inputCount(cfg), hidden: cfg.hidden, outputs: 2 + memoryCells(cfg), recurrent: cfg.memory === 'elman' };
 }
 
 /** A car is out of the race once it left the track, spun or stopped. */
@@ -235,9 +254,16 @@ export class Episode {
 
       // Sense: distance to the walls along each ray…
       this.castRays(car);
+      let k = nRays;
+      // …where the car sits across the road (−1 at the left edge, +1 at the right) and the sine of
+      // the angle between its heading and the road (positive pointing right). The rays only give
+      // these indirectly, and in a corner, where the walls curve away, not at all…
+      if (cfg.positionSensors) {
+        inputs[k++] = -car.lateral / track.halfWidth;
+        inputs[k++] = this.headingToRoad(car);
+      }
       // …what the driver feels through the seat and the wheel, which an inertial unit measures too
       // (`ax` and `ay` are its accelerometer: tyres and air, without gravity)…
-      let k = nRays;
       inputs[k++] = car.vx / cfg.speedScale;
       inputs[k++] = clamp(car.vy / 5, 1.5);
       inputs[k++] = clamp(car.yawRate / 1.5, 1.5);
@@ -255,6 +281,8 @@ export class Episode {
       inputs[k++] = clamp(((tyreCondition(temp[0], wear[0]) + tyreCondition(temp[1], wear[1])) / 2 - 1) * 10, 3);
       inputs[k++] = clamp(((tyreCondition(temp[2], wear[2]) + tyreCondition(temp[3], wear[3])) / 2 - 1) * 10, 3);
       inputs[k++] = car.drs;
+      // Memory cells: what the network wrote on the previous step (zero when the race starts).
+      for (let m = 2; m < this.shape.outputs; m++) inputs[k++] = car.outputs[m];
 
       // Decide. Output 0 is the steering wheel; output 1 is the speed the driver wants right now.
       // The driver's foot turns that speed into throttle or brake. Everything after that is
@@ -321,6 +349,18 @@ export class Episode {
       this.running = 0;
       this.done = true;
     }
+  }
+
+  /** Sine of the angle from the road's direction to the car's heading; positive turns right. */
+  private headingToRoad(car: Car): number {
+    const { tx, ty, n } = this.track;
+    const a = car.seg;
+    const b = a + 1 === n ? 0 : a + 1;
+    // The tangent between the two samples around the car: on a hairpin they are 20° apart.
+    const x = tx[a] + (tx[b] - tx[a]) * car.u;
+    const y = ty[a] + (ty[b] - ty[a]) * car.u;
+    const norm = Math.sqrt(x * x + y * y) || 1;
+    return (Math.sin(car.heading) * x - Math.cos(car.heading) * y) / norm;
   }
 
   /**

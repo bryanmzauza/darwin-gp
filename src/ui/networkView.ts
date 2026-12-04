@@ -1,7 +1,7 @@
 import type { SimConfig } from '../core/config';
 import { weightHiddenOutput, weightInputHidden, type NetShape } from '../core/network';
-import { INPUT_LABELS, OUTPUT_LABELS, type Car } from '../core/simulation';
-import { alphaRamp, colors, FONT, liveryColors, pick, prepare } from './canvas';
+import { INPUT_LABELS, memoryCells, OUTPUT_LABELS, type Car } from '../core/simulation';
+import { alphaRamp, colors, decimal, FONT, liveryColors, pick, prepare } from './canvas';
 
 /** Diverging pair, tuned for the asphalt background: blue pushes up, orange pushes down. */
 const POSITIVE = '122, 170, 255';
@@ -17,24 +17,27 @@ interface Group {
 }
 
 /**
- * The inputs in the order the simulation feeds them (see `inputCount` in the core): the rays, what
- * the driver feels in the seat and the wheel, the track map, and the car's own dashboard.
+ * The inputs in the order the simulation feeds them (see `inputCount` in the core): the rays, where
+ * the car sits on the road (with the position sensors on), what the driver feels in the seat and
+ * the wheel, the track map, the car's own dashboard, and the memory cells if there are any.
  */
 function inputGroups(cfg: SimConfig, inputs: number): Group[] {
   const groups = [
     { name: 'VISÃO', count: cfg.rayAngles.length },
+    { name: 'POSIÇÃO', count: cfg.positionSensors ? 2 : 0 },
     { name: 'CORPO', count: 6 },
     { name: 'MAPA', count: cfg.mapAhead.length - 1 + 2 },
     { name: 'CARRO', count: 3 },
-  ];
+    { name: 'MEMÓRIA', count: memoryCells(cfg) },
+  ].filter((g) => g.count > 0);
   return groups.reduce((sum, g) => sum + g.count, 0) === inputs ? groups : [{ name: 'ENTRADAS', count: inputs }];
 }
 
 /**
  * Live picture of the leader's network. Each link is drawn with the signal it is carrying
  * right now (weight × activation): blue pushes the next neuron up, orange pushes it down,
- * and links that are doing nothing at this instant fade out. The 23 inputs are grouped by
- * what kind of sense they are, and the outputs show what they ask of the car.
+ * and links that are doing nothing at this instant fade out. The inputs are grouped by what
+ * kind of sense they are, and the outputs show what they ask of the car.
  */
 export class NetworkView {
   private width = 0;
@@ -169,6 +172,8 @@ export class NetworkView {
     const meaning = [
       Math.abs(steer) < 0.03 ? 'reto' : `${Math.round(Math.abs(steer) * 100)}% ${steer > 0 ? 'dir.' : 'esq.'}`,
       `${Math.round(target)} km/h`,
+      // Memory cells have no meaning of their own: the value the network wrote for its next step.
+      ...Array.from(car.outputs.subarray(2), (value) => decimal(value, 2)),
     ];
     for (let k = 0; k < shape.outputs; k++) {
       const x = this.outputX + 12;

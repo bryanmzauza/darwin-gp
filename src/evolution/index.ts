@@ -1,3 +1,4 @@
+import { CMAES } from './cmaes';
 import { DifferentialEvolution } from './differentialEvolution';
 import { EvolutionStrategy } from './evolutionStrategy';
 import { GeneticAlgorithm } from './genetic';
@@ -5,7 +6,7 @@ import { HillClimbing } from './hillClimbing';
 import type { Optimizer, OptimizerOptions } from './optimizer';
 import { RandomSearch } from './randomSearch';
 
-export type AlgorithmId = 'random' | 'hill' | 'genetic' | 'es' | 'de';
+export type AlgorithmId = 'random' | 'hill' | 'genetic' | 'es' | 'cmaes' | 'de';
 
 export interface AlgorithmInfo {
   id: AlgorithmId;
@@ -20,6 +21,7 @@ export const algorithms: AlgorithmInfo[] = [
   { id: 'hill', name: 'Subida de encosta', short: 'Encosta', create: (o) => new HillClimbing(o) },
   { id: 'genetic', name: 'Algoritmo genético', short: 'Genético', create: (o) => new GeneticAlgorithm(o) },
   { id: 'es', name: 'Estratégia evolutiva', short: 'Estratégia', create: (o) => new EvolutionStrategy(o) },
+  { id: 'cmaes', name: 'CMA-ES', short: 'CMA-ES', create: (o) => new CMAES(o) },
   { id: 'de', name: 'Evolução diferencial', short: 'Diferencial', create: (o) => new DifferentialEvolution(o) },
 ];
 

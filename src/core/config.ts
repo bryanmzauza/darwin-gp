@@ -20,10 +20,20 @@ export interface SimConfig {
   mapAhead: number[];
   /** How far ahead the slope and banking sensors look, m. */
   lookAhead: number;
+  /**
+   * Two extra inputs: where the car sits across the road and the angle it makes with it. Off by
+   * default, so the default network stays the baseline the variants are measured against.
+   */
+  positionSensors: boolean;
   /** Speed that reads as 1.0 on the speed input, m/s. */
   speedScale: number;
   /** Hidden layer size of the driver network. */
   hidden: number;
+  /**
+   * Memory between control steps: none; 'elman', the hidden layer also reads its own activations
+   * of the previous step; 'cells', extra outputs whose values come back as inputs on the next step.
+   */
+  memory: 'none' | 'elman' | 'cells';
   /** An episode ends when the leader completes this many laps (out lap + flying lap). */
   targetLaps: number;
   /**
@@ -65,8 +75,10 @@ export const defaultConfig: SimConfig = {
   rayRanges: [20, 40, 80, 160, 300, 160, 80, 40, 20],
   mapAhead: [0, 50, 150, 300],
   lookAhead: 50,
+  positionSensors: false,
   speedScale: 50,
   hidden: 12,
+  memory: 'none',
   targetLaps: 2,
   minAverageSpeed: 15,
 
