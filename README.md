@@ -96,7 +96,7 @@ Os números que saem dessa física, medidos por `stepVehicle` em passos de 1/240
 - **As zonas de DRS são detectadas pelas retas** (curvatura baixa por pelo menos 400 m, abrindo 90 m depois da saída da curva), não copiadas das zonas oficiais. Também não existe a regra de estar a um segundo do carro da frente, porque cada carro corre sozinho.
 - **A linha de largada é estimada** ao longo da reta principal: o conjunto de dados dos traçados não marca a linha.
 - **O relevo vem de modelos de elevação por satélite**, suavizado, e os testes exigem que o desnível fique a menos de 35% do conhecido. Mônaco é a exceção: os modelos leem os telhados, então o perfil foi feito à mão a partir de cotas aproximadas.
-- **O relevo ainda tem ruído.** Em algumas retas, o modelo de elevação deixou pequenas lombadas que, em velocidade máxima, tiram quase todo o peso do carro por um instante: com o piloto de referência, a aceleração vertical cai a 0,0 g num ponto da reta principal do Bahrein, a 0,1 g em Interlagos e a 0,15 g em Spa. Os dados ficaram como estão.
+- **O relevo dos satélites tem ruído, e nas retas rápidas ele foi aparado.** O modelo de elevação deixa pequenas lombadas onde a pista real é plana, e a 350 km/h uma lombada com 1 km de raio tira quase todo o peso do carro. O importador dirige cada circuito com o piloto de referência e, onde ele passa de 250 km/h, rebaixa as lombadas que tirariam mais de 0,45 g, arredondando o topo no raio que essa velocidade pede. Subidas, descidas, compressões e trechos mais lentos ficam como vieram do satélite, e o desnível de cada circuito muda no máximo 0,1 m. Antes, a aceleração vertical caía a 0,0 g num ponto da reta principal do Bahrein, a 0,1 g em Interlagos e a 0,15 g em Spa. Agora o menor valor acima de 250 km/h é 0,55 g, no Bahrein, e o teste exige pelo menos 0,5 g.
 - **Uma largura nominal por circuito**, a mesma na volta inteira. As zebras são cenário, não entram na física.
 - **Sem colisão entre carros**: cada um corre sozinho, e o resultado de um piloto depende só da rede dele e do circuito.
 - **Um composto de pneu.** A cor da faixa no pneu é só visual.
@@ -159,9 +159,9 @@ Saída de `npm run reference` (a volta lançada é a melhor das voltas 2 e 3, pa
 
 | Circuito | País | Extensão | Curvas | Desnível | Volta de referência | Pole (aprox.) | Diferença |
 |---|---|---|---|---|---|---|---|
-| Interlagos | Brasil | 4,309 km | 15 | 42 m | 79,2 s | 70 s | +13,1% |
+| Interlagos | Brasil | 4,309 km | 15 | 42 m | 79,1 s | 70 s | +13,0% |
 | Monza | Itália | 5,793 km | 11 | 18 m | 85,7 s | 79 s | +8,4% |
-| Spa-Francorchamps | Bélgica | 7,004 km | 19 | 105 m | 115,1 s | 101 s | +14,0% |
+| Spa-Francorchamps | Bélgica | 7,004 km | 19 | 105 m | 115,2 s | 101 s | +14,0% |
 | Silverstone | Reino Unido | 5,891 km | 18 | 12 m | 99,8 s | 85 s | +17,4% |
 | Mônaco | Mônaco | 3,337 km | 19 | 41 m | 77,4 s | 70 s | +10,5% |
 | Spielberg | Áustria | 4,318 km | 10 | 69 m | 72,9 s | 64 s | +13,9% |
@@ -169,7 +169,7 @@ Saída de `npm run reference` (a volta lançada é a melhor das voltas 2 e 3, pa
 | Circuito das Américas | Estados Unidos | 5,514 km | 20 | 28 m | 109,1 s | 92 s | +18,6% |
 | Barcelona | Espanha | 4,655 km | 14 | 32 m | 83,4 s | 71 s | +17,5% |
 | Hungaroring | Hungria | 4,381 km | 14 | 38 m | 89,0 s | 75 s | +18,7% |
-| Ímola | Itália | 4,909 km | 19 | 33 m | 84,4 s | 75 s | +12,5% |
+| Ímola | Itália | 4,909 km | 19 | 33 m | 84,3 s | 75 s | +12,4% |
 | Bahrein | Bahrein | 5,412 km | 15 | 15 m | 99,3 s | 90 s | +10,3% |
 
 A pole de referência é aproximada, de temporadas recentes. O piloto de referência fica de 8% a 19% acima dela, dentro da janela de −5% a +25% que o teste exige: mais rápido que a pole indicaria aderência demais. Parte da diferença vem do próprio piloto, que guarda 6% de margem de aderência e mantém o carro um metro dentro da borda. A outra parte vem da largura nominal da pista e das zebras, que aqui não contam.

@@ -126,6 +126,13 @@ describe('real circuits', () => {
     }
   });
 
+  it('has no satellite crest that unloads the car on a fast straight: at least 0.5 g above 250 km/h', () => {
+    for (const circuit of circuits) {
+      const result = referenceDrive(trackById(circuit.id), defaultConfig, 3);
+      assert.ok(result.minVerticalG >= 0.5, `${circuit.id}: ${result.minVerticalG.toFixed(2)} g`);
+    }
+  });
+
   it('can be driven by the hand-written reference driver in the F1 car: three laps of each, near pole pace', () => {
     for (const track of all()) {
       const result = referenceDrive(track, defaultConfig, 3);

@@ -11,7 +11,18 @@ export interface ReferenceResult {
   maxLateral: number;
   /** The car as it ended the run (tyres, fuel, battery…). */
   car: VehicleState;
+  /**
+   * Lowest vertical load felt above FAST_SPEED, in g: 1 on flat ground, less over a crest. A crest
+   * that drops it near zero at top speed is elevation noise, not road. Infinity if the car never
+   * got that fast.
+   */
+  minVerticalG: number;
+  /** Fastest speed reached at each centreline sample over the run, m/s: 0 where it never got. */
+  speedAt: Float64Array;
 }
+
+/** Speed above which a crest's unloading is checked, m/s (250 km/h): only fast straights. */
+export const FAST_SPEED = 250 / 3.6;
 
 /** Grip of an axle carrying `load` (N) with `shift` (N) moved from one tyre to the other. */
 function axleGrip(p: VehicleParams, load: number, shift: number): number {
@@ -192,6 +203,8 @@ export function referenceDrive(track: Track, cfg: SimConfig, laps = 3, margin = 
   let time = 0;
   let lapStart = 0;
   let maxLateral = 0;
+  let minVerticalG = Infinity;
+  const speedAt = new Float64Array(n);
   const timeLimit = (laps * track.length) / 20;
 
   while (times.length < laps && time < timeLimit) {
@@ -214,7 +227,11 @@ export function referenceDrive(track: Track, cfg: SimConfig, laps = 3, margin = 
 
     sampleRoad(track, where.seg, where.u, where.lateral, road);
     const drsZone = track.drs[where.index] === 1;
-    for (let k = 0; k < cfg.substeps; k++) stepVehicle(car, pedal, road, p, cfg.dt / cfg.substeps, drsZone);
+    for (let k = 0; k < cfg.substeps; k++) {
+      stepVehicle(car, pedal, road, p, cfg.dt / cfg.substeps, drsZone);
+      if (car.vx > FAST_SPEED) minVerticalG = Math.min(minVerticalG, car.az / p.gravity);
+      if (car.vx > speedAt[where.index]) speedAt[where.index] = car.vx;
+    }
     time += cfg.dt;
 
     project(track, car.x, car.y, where.index, where);
@@ -228,7 +245,7 @@ export function referenceDrive(track: Track, cfg: SimConfig, laps = 3, margin = 
       lapStart = time;
     }
     maxLateral = Math.max(maxLateral, Math.abs(where.lateral));
-    if (Math.abs(where.lateral) > limit) return { laps: times, offAt: where.s, maxLateral, car };
+    if (Math.abs(where.lateral) > limit) return { laps: times, offAt: where.s, maxLateral, car, minVerticalG, speedAt };
   }
-  return { laps: times, offAt: null, maxLateral, car };
+  return { laps: times, offAt: null, maxLateral, car, minVerticalG, speedAt };
 }

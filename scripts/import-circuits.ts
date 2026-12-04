@@ -15,13 +15,16 @@
  *  3. Smooth the hand-digitised polyline in the heading domain (see smoothLine).
  *  4. Sample the elevation every 20 m, drop spikes (bridges, trees, buildings) and smooth it.
  *  5. Resample every 5 m and scale to the official length.
- *  6. Check corner radii, edges, slopes and relief, then write src/core/circuits/<id>.ts.
+ *  6. Cut down the crests left on fast straights that would lift the car (see limitCrests).
+ *  7. Check corner radii, edges, slopes and relief, then write src/core/circuits/<id>.ts.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { buildCircuit, type CircuitData } from '../src/core/circuits/circuit';
-import { inspectTrack, type CircuitInfo } from '../src/core/track';
+import { defaultConfig } from '../src/core/config';
+import { FAST_SPEED, referenceDrive } from '../src/core/referenceDriver';
+import { inspectTrack, type CircuitInfo, type Track } from '../src/core/track';
 
 const DATASET_COMMIT = 'fda4a2f74728fa033c81ba8d3b628966a4a095d2';
 const DATASET_URL = `https://raw.githubusercontent.com/bacinger/f1-circuits/${DATASET_COMMIT}/circuits`;
@@ -482,6 +485,142 @@ function periodic(values: number[], t: number): number {
 const ELEVATION_MEDIAN_RADIUS = 2;
 const ELEVATION_SIGMA = 2;
 
+// ---------- Crests on fast straights ----------
+
+/**
+ * Most of the car's weight a crest may take off above FAST_SPEED, in g. The tests ask for 0.5 g
+ * left: the rest covers the speed changing a little from lap to lap and once the crests are cut.
+ */
+const CREST_UNLOADING = 0.45;
+/** A cut aims 10 % under the limit, as storing heights in whole centimetres moves it by up to ~0.02 g. */
+const CREST_AIM = 0.9;
+/** Rounds of cutting crests, rebuilding the track and driving it again, before giving up. */
+const CREST_ROUNDS = 5;
+/**
+ * How far the track spreads the vertical curvature of a point, m: buildTrack smooths the profile
+ * over ±2 samples and the curvature over ±3 more, plus the sample either side it takes to measure it.
+ */
+const CREST_BLUR = 30;
+
+interface Crests {
+  /** Rounds of cutting it took: 0 when nothing had to change. */
+  rounds: number;
+  /** Stretches of road lowered, and the most any point went down, m. */
+  cut: number;
+  deepest: number;
+  /** Most of the weight a crest above FAST_SPEED still takes off at the end, g, and where (m from the line). */
+  worst: number;
+  worstAt: number;
+  /** Where the reference driver left the road on the last track it drove, m: past it nothing was checked. */
+  offAt: number | null;
+}
+
+/** Runs of consecutive samples, out of `n` round the closed lap, where `inside` holds. */
+function runs(n: number, inside: (k: number) => boolean): number[][] {
+  const all = Array.from({ length: n }, (_, k) => k);
+  const start = all.find((k) => !inside(k));
+  if (start === undefined) return [all];
+  const found: number[][] = [];
+  let run: number[] = [];
+  for (let j = 1; j <= n; j++) {
+    const k = (start + j) % n;
+    if (inside(k)) run.push(k);
+    else if (run.length) {
+      found.push(run);
+      run = [];
+    }
+  }
+  return found;
+}
+
+/**
+ * The highest profile under `z` (one sample every `step` metres round the lap) made of arcs that
+ * bend down by `kappa` (1/m): a morphological opening by a parabola. Every crest sharper than
+ * that becomes the arc that fits under it, meeting the old profile tangentially; slopes, dips and
+ * gentler crests stay exactly where they were.
+ */
+function openProfile(z: number[], kappa: number, step: number): number[] {
+  const n = z.length;
+  const at = (k: number) => ((k % n) + n) % n;
+  const lowest = Math.min(...z);
+  // Past this many samples from its top, an arc is below the whole lap and decides nothing.
+  const reach = (top: number) => Math.min(Math.floor(n / 2), Math.floor(Math.sqrt((2 * (top - lowest)) / kappa) / step));
+  const drop = (d: number) => (kappa * (d * step) ** 2) / 2;
+  // The top of the highest arc over each sample that stays under the profile all the way...
+  const tops = z.map((height, c) => {
+    let top = height;
+    for (let d = 1; d <= reach(height); d++) top = Math.min(top, z[at(c - d)] + drop(d), z[at(c + d)] + drop(d));
+    return top;
+  });
+  // ...and the profile those arcs make together.
+  const out = z.map(() => -Infinity);
+  tops.forEach((top, c) => {
+    for (let d = -reach(top); d <= reach(top); d++) out[at(c + d)] = Math.max(out[at(c + d)], top - drop(d));
+  });
+  return out.map((height, k) => Math.min(height, z[k]));
+}
+
+/**
+ * The elevation models leave bumps a few tens of centimetres high on straights that are flat in
+ * reality, and at 350 km/h a crest of 1 km radius takes nearly all the weight off the car. So
+ * where the reference driver goes faster than FAST_SPEED, a crest needs a radius of at least
+ * v² / (CREST_UNLOADING g), v being the fastest it drives there. The driven speed, not its speed
+ * plan: the plan has no acceleration limit and is back at top speed right after every slow
+ * corner, so it would cut real hilltops the car crosses slowly, like the one at turn 1 of COTA.
+ * Each crest of the track as built (`build`) that is sharper is cut down in the profile `z` (one
+ * sample every `step` metres from the line) to the arc of the radius its fastest point needs
+ * (openProfile). Only those crests change: dips, climbs, descents and every crest that is gentle
+ * enough, or slower, stay as they were. Lowering a crest can change the speeds (more grip in a
+ * fast bend over it), so the track is rebuilt, driven and checked again, at most CREST_ROUNDS
+ * times. The cut goes round the closed lap: the lap still ends at the level it starts.
+ */
+function limitCrests(z: number[], step: number, build: () => Track): Crests {
+  const g = defaultConfig.car.gravity;
+  const n = z.length;
+  const original = z.slice();
+  const blur = Math.round(CREST_BLUR / step);
+  for (let round = 0; ; round++) {
+    const track = build();
+    const { speedAt, offAt } = referenceDrive(track, defaultConfig, 3);
+    // The curvature each crest that breaks the limit may keep, on the samples of z that shape it.
+    const allowed = new Float64Array(n);
+    let worst = 0;
+    let worstAt = 0;
+    for (let i = 0; i < track.n; i++) {
+      const v = speedAt[i];
+      if (v <= FAST_SPEED) continue;
+      const unloading = (-track.vcurv[i] * v * v) / g;
+      if (unloading > worst) [worst, worstAt] = [unloading, i * track.spacing];
+      if (unloading <= CREST_UNLOADING) continue;
+      const kappa = (CREST_AIM * CREST_UNLOADING * g) / (v * v);
+      const k = Math.round((i * n) / track.n);
+      for (let d = -blur; d <= blur; d++) {
+        const j = (((k + d) % n) + n) % n;
+        allowed[j] = allowed[j] ? Math.min(allowed[j], kappa) : kappa;
+      }
+    }
+    let changed = false;
+    if (worst > CREST_UNLOADING && round < CREST_ROUNDS) {
+      const before = z.slice();
+      for (const crest of runs(n, (k) => allowed[k] > 0)) {
+        const open = openProfile(before, Math.min(...crest.map((k) => allowed[k])), step);
+        const inCrest = new Uint8Array(n);
+        for (const k of crest) inCrest[k] = 1;
+        for (const cut of runs(n, (k) => open[k] < before[k] - 1e-9)) {
+          if (!cut.some((k) => inCrest[k])) continue;
+          for (const k of cut) z[k] = Math.min(z[k], open[k]);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) {
+      const cut = runs(n, (k) => z[k] < original[k] - 1e-9).length;
+      const deepest = Math.max(0, ...z.map((height, k) => original[k] - height));
+      return { rounds: round, cut, deepest, worst, worstAt, offAt };
+    }
+  }
+}
+
 // ---------- Import ----------
 
 interface Imported {
@@ -489,6 +628,8 @@ interface Imported {
   rawLength: number;
   deviation: number;
   absolute: [number, number];
+  /** What limitCrests did, or null for a hand-made profile. */
+  crests: Crests | null;
 }
 
 async function importCircuit(source: Source): Promise<Imported> {
@@ -550,8 +691,6 @@ async function importCircuit(source: Source): Promise<Imported> {
     ys.push(smooth.y[i] * (1 - u) + smooth.y[(i + 1) % n] * u);
     zs.push(height(s));
   }
-  const lowest = Math.min(...zs);
-  const highest = Math.max(...zs);
 
   // Scale the plan to the official length, measured exactly as the simulation will build it.
   const official = line.officialLength;
@@ -559,6 +698,7 @@ async function importCircuit(source: Source): Promise<Imported> {
   const { id, name, country, countryCode, ...rest } = source.info;
   const info: CircuitInfo = { id, name, country, countryCode, officialLength: official, ...rest };
   const encode = (scale: number): CircuitData => {
+    const lowest = Math.min(...zs);
     const cm = (k: number) => [Math.round(xs[k] * scale * 100), Math.round(ys[k] * scale * 100), Math.round((zs[k] - lowest) * 100)];
     const points = cm(0);
     for (let k = 1; k < count; k++) {
@@ -568,9 +708,12 @@ async function importCircuit(source: Source): Promise<Imported> {
     }
     return { info, elevation: source.dem, banking, points };
   };
+  // The length depends on x and y alone, so the elevation can still change after this.
   let scale = official / rawLength;
   for (let pass = 0; pass < 4; pass++) scale *= official / buildCircuit(encode(scale)).length;
-  return { data: encode(scale), rawLength, deviation: smooth.deviation, absolute: [lowest, highest] };
+  // A hand-made profile is not satellite noise: it stays as drawn.
+  const crests = source.dem === 'manual' ? null : limitCrests(zs, official / count, () => buildCircuit(encode(scale)));
+  return { data: encode(scale), rawLength, deviation: smooth.deviation, absolute: [Math.min(...zs), Math.max(...zs)], crests };
 }
 
 function writeCircuit(data: CircuitData, file: string): void {
@@ -598,10 +741,10 @@ const wanted = process.argv.slice(2);
 const chosen = wanted.length ? sources.filter((s) => wanted.includes(s.info.id)) : sources;
 if (chosen.length === 0) throw new Error(`No circuit called ${wanted.join(', ')}`);
 
-console.log('| Circuito | Dados | Oficial | Antes da escala | Desvio máx. | Raio mín. | Borda interna | Rampa máx. | Desnível (conhecido) | Altitude | DRS |');
-console.log('|---|---|---|---|---|---|---|---|---|---|---|');
+console.log('| Circuito | Dados | Oficial | Antes da escala | Desvio máx. | Raio mín. | Borda interna | Rampa máx. | Desnível (conhecido) | Altitude | DRS | Lombadas rebaixadas |');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const source of chosen) {
-  const { data, rawLength, deviation, absolute } = await importCircuit(source);
+  const { data, rawLength, deviation, absolute, crests } = await importCircuit(source);
   const official = data.info.officialLength;
   const difference = (rawLength / official - 1) * 100;
   if (Math.abs(difference) > 3) throw new Error(`${source.info.id}: the line is ${difference.toFixed(1)} % off the official length; check the data`);
@@ -621,8 +764,13 @@ for (const source of chosen) {
     `| ${source.info.name} | ${data.elevation} | ${official} m | ${difference >= 0 ? '+' : ''}${difference.toFixed(2)} % | ` +
       `${deviation.toFixed(1)} m | ${report.minRadius.toFixed(1)} m | ${report.minInnerRadius.toFixed(1)} m | ` +
       `${(report.maxGrade * 100).toFixed(1)} % | ${relief.toFixed(1)} m (${source.relief}) | ` +
-      `${absolute[0].toFixed(0)}-${absolute[1].toFixed(0)} m | ${zones.join(', ')} |`,
+      `${absolute[0].toFixed(0)}-${absolute[1].toFixed(0)} m | ${zones.join(', ')} | ` +
+      `${crests === null ? 'perfil manual' : crests.cut ? `${crests.cut}, até ${crests.deepest.toFixed(2)} m, em ${crests.rounds} rodada(s)` : 'nenhuma'} |`,
   );
+  if (crests && crests.worst > CREST_UNLOADING) {
+    console.log(`  ${source.info.id}: a crest still takes ${crests.worst.toFixed(2)} g off the car at ${crests.worstAt.toFixed(0)} m after ${crests.rounds} rounds`);
+  }
+  if (crests && crests.offAt !== null) console.log(`  ${source.info.id}: the reference driver left the road at ${crests.offAt.toFixed(0)} m; crests past it were not checked`);
   if (!report.ok) console.log(`  ${source.info.id}: does not pass inspectTrack: ${JSON.stringify(report)}`);
   // More than a third off the known relief means the elevation model is seeing something else.
   if (Math.abs(relief / source.relief - 1) > 0.35) console.log(`  ${source.info.id}: relief ${relief.toFixed(1)} m is far from the known ${source.relief} m`);
