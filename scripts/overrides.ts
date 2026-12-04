@@ -9,6 +9,10 @@ const readers: { [K in keyof SimConfig]?: (value: string) => SimConfig[K] | unde
   positionSensors: (value) => (value === 'true' ? true : value === 'false' ? false : undefined),
   memory: (value) => (value === 'none' || value === 'elman' || value === 'cells' ? value : undefined),
   controls: (value) => (value === 'speed' || value === 'pedals' ? value : undefined),
+  noise: (value) => {
+    const level = value === '' ? NaN : Number(value);
+    return level >= 0 && level <= 0.2 ? level : undefined;
+  },
 };
 
 /** Reads `key=value,key=value` (empty: no overrides) into the fields of SimConfig it changes. */

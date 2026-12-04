@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { defaultConfig } from '../src/core/config';
 import { forward, genomeSize, outputBiasIndex } from '../src/core/network';
 import { createRng } from '../src/core/rng';
-import { Episode, INPUT_LABELS, inputLabels, netShape, OUTPUT_LABELS, outputLabels, scoreCar } from '../src/core/simulation';
+import { carNoiseSeed, Episode, INPUT_LABELS, inputLabels, netShape, OUTPUT_LABELS, outputLabels, scoreCar } from '../src/core/simulation';
 import { buildTrack, castRay, inspectTrack, project, type ControlPoint, type Projection } from '../src/core/track';
 import { DEFAULT_TRACK_ID, generateTrack, trackById } from '../src/core/tracks';
 import { Trainer } from '../src/core/trainer';
@@ -342,6 +342,102 @@ describe('simulation', () => {
   it('names output 1 after what it drives', () => {
     assert.equal(outputLabels(defaultConfig)[1], 'vel. alvo');
     assert.equal(outputLabels({ ...defaultConfig, controls: 'pedals' })[1], 'pedal');
+  });
+});
+
+describe('training noise', () => {
+  it('adds no noise unless asked: same race bit for bit', () => {
+    const rng = createRng(13);
+    const genomes = Array.from({ length: 8 }, () => randomGenome(dim, rng));
+    const plain = new Episode(trackById('spielberg'), genomes, cfg);
+    const seeded = new Episode(trackById('spielberg'), genomes, cfg, { noiseSeed: 99 });
+    plain.runToEnd();
+    seeded.runToEnd();
+    assert.deepEqual(seeded.scores(), plain.scores());
+  });
+
+  it("a car's noisy race is the same alone and in a crowd", () => {
+    const c = { ...defaultConfig, noise: 0.05 };
+    const rng = createRng(17);
+    const genomes = Array.from({ length: 10 }, () => randomGenome(dim, rng, 0.5));
+    const crowd = new Episode(trackById('spielberg'), genomes, c, { noiseSeed: 4242 });
+    for (let i = 0; i < 400; i++) crowd.step();
+    const alone = new Episode(trackById('spielberg'), [genomes[7]], c, { noiseSeed: 4242, carIdOffset: 7 });
+    for (let i = 0; i < 400; i++) alone.step();
+    assert.equal(alone.cars[0].x, crowd.cars[7].x);
+    assert.equal(alone.cars[0].progress, crowd.cars[7].progress);
+  });
+
+  it('seeds each car from the episode seed and its own id', () => {
+    const seeds = [0, 1, 4242, 0xffffffff].flatMap((noiseSeed) => [0, 1, 2, 7, 1000].map((id) => carNoiseSeed(noiseSeed, id)));
+    for (const seed of seeds) assert.ok(Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32, `${seed}`);
+    assert.equal(new Set(seeds).size, seeds.length);
+    assert.equal(carNoiseSeed(4242, 7), carNoiseSeed(4242, 7));
+  });
+
+  it('numbers the cars from carIdOffset and keeps the options it was made with', () => {
+    const genomes = Array.from({ length: 3 }, () => new Float32Array(dim));
+    const episode = new Episode(trackById('spielberg'), genomes, cfg, { noiseSeed: 5, carIdOffset: 10 });
+    assert.deepEqual(episode.cars.map((car) => car.id), [10, 11, 12]);
+    assert.deepEqual(episode.options, { noiseSeed: 5, carIdOffset: 10 });
+    assert.deepEqual(new Episode(trackById('spielberg'), genomes, cfg).cars.map((car) => car.id), [0, 1, 2]);
+  });
+
+  it('starts each car a little off the line and off the road direction, by its own draw', () => {
+    const c = { ...defaultConfig, noise: 0.05 };
+    const track = trackById('spielberg');
+    const genomes = Array.from({ length: 6 }, () => new Float32Array(dim));
+    const pose = (episode: Episode) => episode.cars.map((car) => [car.x, car.y, car.heading]);
+    const a = new Episode(track, genomes, c, { noiseSeed: 7 });
+    const heading = Math.atan2(track.ty[0], track.tx[0]);
+    for (const car of a.cars) {
+      assert.ok(car.lateral !== 0 && Math.abs(car.lateral) <= 0.5 + 1e-9, `lateral ${car.lateral}`);
+      // Where the car sits is where the projection says it sits.
+      const out: Projection = { index: 0, seg: 0, u: 0, s: 0, lateral: 0 };
+      project(track, car.x, car.y, 0, out);
+      assert.deepEqual([car.index, car.seg, car.u, car.s, car.lateral], [out.index, out.seg, out.u, out.s, out.lateral]);
+      const turn = car.heading - heading;
+      assert.ok(turn !== 0 && Math.abs(turn) <= Math.PI / 180, `heading off by ${turn}`);
+    }
+    assert.equal(new Set(a.cars.map((car) => car.lateral)).size, a.cars.length, 'every car draws its own start');
+    assert.deepEqual(pose(new Episode(track, genomes, c, { noiseSeed: 7 })), pose(a));
+    assert.notDeepEqual(pose(new Episode(track, genomes, c, { noiseSeed: 8 })), pose(a));
+  });
+
+  it('reads the rays through multiplicative noise, kept inside [0, 1]', () => {
+    const c = { ...defaultConfig, noise: 0.05 };
+    const track = trackById('monaco');
+    const episode = new Episode(track, [new Float32Array(dim)], c, { noiseSeed: 3 });
+    const car = episode.cars[0];
+    let noisy = 0;
+    for (let step = 0; step < 30; step++) {
+      const pose = { x: car.x, y: car.y, heading: car.heading, index: car.index };
+      episode.step();
+      c.rayAngles.forEach((angle, r) => {
+        const range = c.rayRanges[r];
+        const a = pose.heading + angle;
+        const window = Math.ceil(range / track.spacing) + 2;
+        const clean = castRay(track, pose.x, pose.y, Math.cos(a), Math.sin(a), range, pose.index, window) / range;
+        const read = car.inputs[r];
+        assert.ok(read >= 0 && read <= 1, `ray ${r} reads ${read}`);
+        if (read < 1) assert.ok(Math.abs(read - clean) <= 0.3 * clean + 1e-6, `ray ${r}: ${read} against ${clean}`);
+        if (Math.abs(read - clean) > 1e-4) noisy++;
+      });
+    }
+    assert.equal(car.status, 'running');
+    assert.ok(noisy > 100, `${noisy} noisy readings`);
+  });
+
+  it('gives every training generation its own noise seed, whichever way it runs', () => {
+    const options = { track: trackById('spielberg'), algorithm: 'es' as const, popSize: 6, seed: 12 };
+    const trainer = new Trainer({ ...options, cfg: { ...defaultConfig, noise: 0.05 } });
+    const noiseSeed = (generation: number) => (12 * 1_000_003 + generation) >>> 0;
+    assert.equal(trainer.episode.options.noiseSeed, noiseSeed(1));
+    trainer.runGeneration();
+    assert.equal(trainer.episode.options.noiseSeed, noiseSeed(2));
+    while (trainer.step() === null);
+    assert.equal(trainer.episode.options.noiseSeed, noiseSeed(3));
+    assert.equal(new Trainer({ ...options, cfg }).episode.options.noiseSeed, undefined);
   });
 });
 

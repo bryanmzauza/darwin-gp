@@ -42,6 +42,13 @@ export interface SimConfig {
    * finish and the pace points can start making them quicker.
    */
   minAverageSpeed: number;
+  /**
+   * Training noise: in a training race each car starts up to half a metre off the centreline and
+   * a degree off the road direction, and every ray reading is multiplied by 1 + N(0, noise) (and
+   * kept inside [0, 1]). Each car draws its own noise from the race's seed and its id. 0, the
+   * default, is the clean race.
+   */
+  noise: number;
 
   car: VehicleParams;
   /**
@@ -86,6 +93,7 @@ export const defaultConfig: SimConfig = {
   memory: 'none',
   targetLaps: 2,
   minAverageSpeed: 15,
+  noise: 0,
 
   car: defaultVehicle,
   controls: 'speed',

@@ -1,5 +1,6 @@
 import { defaultConfig, type SimConfig } from './config';
 import { forward, type NetShape } from './network';
+import { createRng, type Rng } from './rng';
 import { project, sampleRoad, type Projection, type RoadSample, type Track } from './track';
 import { createVehicle, stepVehicle, tyreCondition, type VehicleState } from './vehicle';
 
@@ -144,10 +145,37 @@ function trackMap(track: Track, mapAhead: number[]): Float32Array[] {
   return map;
 }
 
+export interface EpisodeOptions {
+  /** Seed of the training noise; without it the race is clean, whatever `cfg.noise` says. */
+  noiseSeed?: number;
+  /** Car `i` gets the id `carIdOffset + i`, which picks its livery and its stream of noise. */
+  carIdOffset?: number;
+}
+
+/**
+ * Seed of one car's noise stream, from the race's noise seed and the car's id. Integer mixing
+ * only, so it gives the same seed on every engine, and a car draws the same noise whoever else
+ * is in the race.
+ */
+export function carNoiseSeed(noiseSeed: number, carId: number): number {
+  return mix32(mix32(noiseSeed) ^ Math.imul(carId, 0x9e3779b9));
+}
+
+/** MurmurHash3's finaliser: a bijection on 32 bits where each input bit flips about half the output. */
+function mix32(h: number): number {
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
 /**
  * One generation's race: every genome drives its own car from the start line until it leaves
  * the track, spins, stalls, runs out of time, or the leader completes the target number of laps.
- * Cars do not collide with each other, so the result depends only on the genome and the track.
+ * Cars do not collide with each other, so a car's race depends only on its genome and the track,
+ * and with training noise on its id and the race's noise seed.
  */
 export class Episode {
   readonly cars: Car[];
@@ -157,6 +185,8 @@ export class Episode {
   done = false;
   running: number;
 
+  /** Each car's own stream of training noise, in the order of `cars`; null in a clean race. */
+  private readonly noise: Rng[] | null;
   private readonly rayWindow: Int32Array;
   private readonly aheadSamples: number;
   private readonly rayCos: Float64Array;
@@ -180,6 +210,8 @@ export class Episode {
     readonly track: Track,
     genomes: Float32Array[],
     readonly cfg: SimConfig,
+    /** What the race was made with, so that any car's race can be run again exactly. */
+    readonly options: Readonly<EpisodeOptions> = {},
   ) {
     this.shape = netShape(cfg);
     // Each ray only searches the samples its own range can reach.
@@ -203,11 +235,16 @@ export class Episode {
     this.timeLimit = (cfg.targetLaps * track.length) / cfg.minAverageSpeed;
     this.running = genomes.length;
 
+    const firstId = options.carIdOffset ?? 0;
+    const { noiseSeed } = options;
+    this.noise =
+      cfg.noise > 0 && noiseSeed !== undefined ? genomes.map((_, i) => createRng(carNoiseSeed(noiseSeed, firstId + i))) : null;
+
     sampleRoad(track, 0, 0, 0, this.road);
     const heading = Math.atan2(track.ty[0], track.tx[0]);
-    this.cars = genomes.map((genome, id) =>
-      Object.assign(createVehicle(cfg.car, track.cx[0], track.cy[0], heading), {
-        id,
+    this.cars = genomes.map((genome, i) => {
+      const car = Object.assign(createVehicle(cfg.car, track.cx[0], track.cy[0], heading), {
+        id: firstId + i,
         genome,
         z: this.road.z,
         pitch: this.road.grade,
@@ -232,8 +269,30 @@ export class Episode {
         inputs: new Float32Array(this.shape.inputs),
         hidden: new Float32Array(this.shape.hidden),
         outputs: new Float32Array(this.shape.outputs),
-      }),
-    );
+      });
+      if (this.noise) this.jitterStart(car, this.noise[i]);
+      return car;
+    });
+  }
+
+  /**
+   * Training noise on the grid: the car starts up to half a metre to either side, along the
+   * road's normal at the line, and up to a degree off the road's direction. Its place on the lap
+   * and the surface under it are measured where it now stands.
+   */
+  private jitterStart(car: Car, rng: Rng): void {
+    const { track } = this;
+    const offset = rng.next() - 0.5; // m, positive to the left
+    const turn = (2 * rng.next() - 1) * (Math.PI / 180);
+    car.x = track.cx[0] + track.ty[0] * offset;
+    car.y = track.cy[0] - track.tx[0] * offset;
+    car.heading += turn;
+    project(track, car.x, car.y, 0, car);
+    const road: RoadSample = { tx: 1, ty: 0, z: 0, grade: 0, bank: 0, vcurv: 0 };
+    sampleRoad(track, car.seg, car.u, car.lateral, road);
+    car.z = road.z;
+    car.pitch = road.grade;
+    car.roll = road.bank;
   }
 
   /** Advances the race by one control step (several physics sub-steps). */
@@ -246,14 +305,24 @@ export class Episode {
     const nMap = map.length;
     const limit = track.halfWidth - cfg.carWidth / 2;
     const target = cfg.targetLaps * track.length;
+    const noise = this.noise;
     let finished = false;
 
-    for (const car of this.cars) {
+    for (let c = 0; c < this.cars.length; c++) {
+      const car = this.cars[c];
       if (car.status !== 'running') continue;
       const inputs = car.inputs;
 
-      // Sense: distance to the walls along each ray…
+      // Sense: distance to the walls along each ray (in a noisy training race, each reading scaled
+      // by its own random factor near 1)…
       this.castRays(car);
+      if (noise) {
+        const rng = noise[c];
+        for (let r = 0; r < nRays; r++) {
+          const reading = inputs[r] * (1 + cfg.noise * rng.normal());
+          inputs[r] = reading < 0 ? 0 : reading > 1 ? 1 : reading;
+        }
+      }
       let k = nRays;
       // …where the car sits across the road (−1 at the left edge, +1 at the right) and the sine of
       // the angle between its heading and the road (positive pointing right). The rays only give
