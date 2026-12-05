@@ -217,10 +217,10 @@ Todos falam o mesmo protocolo de dois verbos, `ask()` (quais pilotos quer testar
 | Algoritmo | Ideia |
 |---|---|
 | Busca aleatória | Sorteia pilotos novos e guarda só o melhor. É a régua: quem não ganha dela não está aprendendo. |
-| Subida de encosta | Um único piloto; testa variações dele com passos de três tamanhos e troca só quando alguma vai igual ou mais longe. |
+| Subida de encosta | Um único piloto; testa variações dele e troca só quando alguma vai mais longe. O passo cresce depois de um acerto e encolhe a cada geração sem acerto; quando fica minúsculo por muito tempo, recomeça de um piloto novo, e o campeão fica guardado. |
 | Algoritmo genético | População inteira, seleção por torneio, crossover uniforme, mutação e elitismo. |
 | Estratégia evolutiva | (μ/μ_w, λ) com passo autoadaptativo: move a média da distribuição na direção dos melhores e ajusta σ sozinha. |
-| Evolução diferencial | DE/rand/1/bin: o desafiante de cada piloto é montado com a diferença entre outros dois. |
+| Evolução diferencial | current-to-pbest/1/bin com parâmetros autoadaptativos: o desafiante de cada piloto é ele mesmo, puxado na direção de um dos melhores e empurrado pela diferença entre outros dois. A escala e a taxa de cruzamento de cada um são sorteadas em torno de médias que seguem os desafiantes que venceram. |
 
 Nos circuitos reais, **só a estratégia evolutiva e o algoritmo genético aprendem de forma confiável**. A busca aleatória não completou nenhuma volta em 120 gerações, em nenhum dos cinco circuitos testados, e a evolução diferencial completou uma única corrida em 50 tentativas. A subida de encosta às vezes chega lá: um único piloto fica preso num ótimo local com facilidade. Os números estão abaixo.
 
