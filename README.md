@@ -39,7 +39,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
 
 ## O que aparece na tela
 
-- **Rede do líder**, à esquerda. Os 23 sensores agrupados pelo que são (visão, corpo, mapa, carro), os 12 neurônios e as duas saídas, com o que elas estão pedindo ao carro naquele instante ("21% dir.", "268 km/h"). Cada ligação aparece com o sinal que está carregando agora (peso × ativação): azul excita o neurônio seguinte, laranja inibe, e as que não estão fazendo nada somem.
+- **Rede do líder**, à esquerda. Os 25 sensores agrupados pelo que são (visão, posição, corpo, mapa, carro), os 12 neurônios e as duas saídas, com o que elas estão pedindo ao carro naquele instante ("21% dir.", "268 km/h"). Cada ligação aparece com o sinal que está carregando agora (peso × ativação): azul excita o neurônio seguinte, laranja inibe, e as que não estão fazendo nada somem.
 - **Vista 3D**, no centro, com quatro câmeras (perseguição, TV, onboard e aérea) e o mapa 2D.
 - **Telemetria do líder**, embaixo, agrupada como na tela de um engenheiro de pista:
   - pedais, volante e velocidade dos últimos 10 s, com uma faixa verde onde o DRS esteve aberto;
@@ -96,7 +96,7 @@ Os números que saem dessa física, medidos por `stepVehicle` em passos de 1/240
 - **As zonas de DRS são detectadas pelas retas** (curvatura baixa por pelo menos 400 m, abrindo 90 m depois da saída da curva), não copiadas das zonas oficiais. Também não existe a regra de estar a um segundo do carro da frente, porque cada carro corre sozinho.
 - **A linha de largada é estimada** ao longo da reta principal: o conjunto de dados dos traçados não marca a linha.
 - **O relevo vem de modelos de elevação por satélite**, suavizado, e os testes exigem que o desnível fique a menos de 35% do conhecido. Mônaco é a exceção: os modelos leem os telhados, então o perfil foi feito à mão a partir de cotas aproximadas.
-- **O relevo dos satélites tem ruído, e nas retas rápidas ele foi aparado.** O modelo de elevação deixa pequenas lombadas onde a pista real é plana, e a 350 km/h uma lombada com 1 km de raio tira quase todo o peso do carro. O importador dirige cada circuito com o piloto de referência. Onde ele passa de 250 km/h e uma lombada tiraria mais de 0,45 g, o importador rebaixa o topo dela até o raio que a velocidade de cada ponto pede. A pista só desce, nunca sobe. Abaixo de 200 km/h ela fica exatamente como veio do satélite. Entre 200 e 250 km/h ela pode descer, com o limite de curva que a velocidade ali pede, para a lombada rebaixada reencontrar a estrada sem uma quina: no máximo 0,57 m, em Spielberg. O desnível de todos os circuitos fica igual, e a rampa máxima só muda em Ímola (de 10,9% para 10,7%) e no Bahrein (de 5,8% para 5,3%). Antes, a aceleração vertical caía a 0,0 g num ponto da reta principal do Bahrein, a 0,1 g em Interlagos e a 0,15 g em Spa. Agora o menor valor acima de 250 km/h é 0,57 g, em Interlagos, e o teste exige pelo menos 0,5 g.
+- **O relevo dos satélites tem ruído, e nas retas rápidas ele foi aparado.** O modelo de elevação deixa pequenas lombadas onde a pista real é plana, e a 350 km/h uma lombada com 1 km de raio tira quase todo o peso do carro. O importador dirige cada circuito com o piloto de referência. Onde ele passa de 250 km/h e uma lombada tiraria mais de 0,45 g, o importador rebaixa o topo dela até o raio que a velocidade de cada ponto pede. A pista só desce, nunca sobe. Abaixo de 200 km/h ela fica exatamente como veio do satélite. Entre 200 e 250 km/h ela pode descer, com o limite de curva que a velocidade ali pede, para a lombada rebaixada voltar à estrada: no máximo 0,57 m, em Spielberg. Onde as duas se encontram, a rampa ainda faz uma quina: em Spielberg, aos 3612 m, a 197 km/h, ela tira 0,37 g do peso do carro, contra 0,24 g antes do corte. O desnível de cada circuito muda menos de 0,1 m, e a rampa máxima só muda em Ímola (de 10,9% para 10,7%) e no Bahrein (de 5,8% para 5,3%). Antes, a aceleração vertical caía a 0,0 g num ponto da reta principal do Bahrein, a 0,1 g em Interlagos e a 0,15 g em Spa. Agora o menor valor acima de 250 km/h é 0,57 g, em Interlagos, e o teste exige pelo menos 0,5 g.
 - **Uma largura nominal por circuito**, a mesma na volta inteira. As zebras são cenário, não entram na física.
 - **Sem colisão entre carros**: cada um corre sozinho, e o resultado de um piloto depende só da rede dele e do circuito.
 - **Um composto de pneu.** A cor da faixa no pneu é só visual.
@@ -126,11 +126,12 @@ Cada carro carrega seu próprio estado, que a física atualiza a cada subpasso e
 
 ## Os sensores: o que a rede sente
 
-Uma rede 23 → 12 → 2 (314 pesos). Toda entrada é algo que um piloto sente ou que o carro mede; nada vem do piloto de referência, do traçado ideal ou do plano de velocidades dele.
+Uma rede 25 → 12 → 2 (338 pesos). Toda entrada é algo que um piloto sente ou que o carro mede; nada vem do piloto de referência, do traçado ideal ou do plano de velocidades dele.
 
 | Grupo | Entradas | Por quê |
 |---|---|---|
 | Visão | 9 distâncias até a borda da pista, a −90°, −45°, −20°, −8°, 0°, 8°, 20°, 45° e 90° | Os raios laterais enxergam 20 m, então um metro de desvio muda muito a leitura. O frontal enxerga 300 m, porque frear de 330 km/h leva mais de 100 m. |
+| Posição | onde o carro está entre as bordas da pista (−1 na borda esquerda, +1 na direita) e o ângulo que ele faz com a pista | o que o piloto vê pelo para-brisa. Os raios só dão isso de forma indireta, e numa curva, onde as bordas fogem, nem isso |
 | Corpo | velocidade, deriva (o carro andando de lado), guinada, aceleração longitudinal e lateral, posição do volante | o que o piloto sente pelo banco e pelas mãos. Uma unidade inercial mede o mesmo: as acelerações são as do acelerômetro, zero em velocidade constante |
 | Mapa | a curva mais fechada entre 0 e 50 m, entre 50 e 150 m e entre 150 e 300 m à frente; rampa e inclinação lateral 50 m adiante | GPS mais a memória do circuito: o piloto sabe que curva vem aí. Só geometria, nenhuma velocidade. |
 | Carro | aderência que resta nos pneus dianteiros e nos traseiros (temperatura e desgaste), DRS | o painel do carro |

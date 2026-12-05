@@ -20,20 +20,10 @@ export interface SimConfig {
   mapAhead: number[];
   /** How far ahead the slope and banking sensors look, m. */
   lookAhead: number;
-  /**
-   * Two extra inputs: where the car sits across the road and the angle it makes with it. Off by
-   * default, so the default network stays the baseline the variants are measured against.
-   */
-  positionSensors: boolean;
   /** Speed that reads as 1.0 on the speed input, m/s. */
   speedScale: number;
   /** Hidden layer size of the driver network. */
   hidden: number;
-  /**
-   * Memory between control steps: none; 'elman', the hidden layer also reads its own activations
-   * of the previous step; 'cells', extra outputs whose values come back as inputs on the next step.
-   */
-  memory: 'none' | 'elman' | 'cells';
   /** An episode ends when the leader completes this many laps (out lap + flying lap). */
   targetLaps: number;
   /**
@@ -42,20 +32,8 @@ export interface SimConfig {
    * finish and the pace points can start making them quicker.
    */
   minAverageSpeed: number;
-  /**
-   * Training noise: in a training race each car starts up to half a metre off the centreline and
-   * a degree off the road direction, and every ray reading is multiplied by 1 + N(0, noise) (and
-   * kept inside [0, 1]). Each car draws its own noise from the race's seed and its id. 0, the
-   * default, is the clean race.
-   */
-  noise: number;
 
   car: VehicleParams;
-  /**
-   * What output 1 drives: 'speed', the speed the driver wants, which the foot turns into throttle
-   * or brake; 'pedals', the pedal itself (−1 full brake … +1 full throttle).
-   */
-  controls: 'speed' | 'pedals';
   /** The speed output maps [-1, 1] to [0, maxTargetSpeed], m/s. */
   maxTargetSpeed: number;
   /** Pedal per m/s of difference between the wanted and the actual speed. */
@@ -87,16 +65,12 @@ export const defaultConfig: SimConfig = {
   rayRanges: [20, 40, 80, 160, 300, 160, 80, 40, 20],
   mapAhead: [0, 50, 150, 300],
   lookAhead: 50,
-  positionSensors: false,
   speedScale: 50,
   hidden: 12,
-  memory: 'none',
   targetLaps: 2,
   minAverageSpeed: 15,
-  noise: 0,
 
   car: defaultVehicle,
-  controls: 'speed',
   maxTargetSpeed: 100,
   pedalGain: 0.5,
   steerRate: 3,

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { defaultConfig } from '../src/core/config';
 import { forward, genomeSize, outputBiasIndex } from '../src/core/network';
 import { createRng } from '../src/core/rng';
-import { carNoiseSeed, Episode, INPUT_LABELS, inputLabels, netShape, OUTPUT_LABELS, outputLabels, scoreCar } from '../src/core/simulation';
+import { Episode, INPUT_LABELS, inputKeys, inputLabels, netShape, OUTPUT_KEYS, OUTPUT_LABELS, scoreCar } from '../src/core/simulation';
 import { buildTrack, castRay, inspectTrack, project, type ControlPoint, type Projection } from '../src/core/track';
 import { DEFAULT_TRACK_ID, generateTrack, trackById } from '../src/core/tracks';
 import { Trainer } from '../src/core/trainer';
@@ -108,96 +108,20 @@ describe('network', () => {
     for (const value of first) assert.ok(value >= -1 && value <= 1);
   });
 
-  it('finds the bias of each output whatever the memory', () => {
-    for (const memory of ['none', 'elman', 'cells'] as const) {
-      const shape = netShape({ ...defaultConfig, memory });
-      const genome = new Float32Array(genomeSize(shape));
-      genome[outputBiasIndex(shape, 1)] = 5;
-      const out = new Float32Array(shape.outputs);
-      forward(genome, shape, new Float32Array(shape.inputs), new Float32Array(shape.hidden), out);
-      assert.equal(out[1], 1, memory);
-      assert.equal(out[0], 0, memory);
-    }
-  });
-});
-
-describe('memory', () => {
-  for (const memory of ['elman', 'cells'] as const) {
-    const memoryCfg = { ...cfg, memory };
-    const memoryShape = netShape(memoryCfg);
-    const memoryDim = genomeSize(memoryShape);
-
-    it(`${memory}: same genomes, same race`, () => {
-      const rng = createRng(13);
-      const genomes = Array.from({ length: 12 }, () => randomGenome(memoryDim, rng));
-      const run = () => {
-        const episode = new Episode(trackById('interlagos'), genomes, memoryCfg);
-        episode.runToEnd();
-        return episode.cars.map((car) => [car.progress, car.time, car.status]);
-      };
-      assert.deepEqual(run(), run());
-    });
-
-    it(`${memory}: starts every race with the memory empty`, () => {
-      const rng = createRng(17);
-      const genomes = Array.from({ length: 8 }, () => randomGenome(memoryDim, rng, 1));
-      const first = new Episode(trackById('monza'), genomes, memoryCfg);
-      first.step();
-      const opening = first.cars.map((car) => Array.from(car.outputs));
-      for (let step = 0; step < 120; step++) first.step();
-      // By now the memory holds something…
-      const state = (car: (typeof first.cars)[number]) => (memory === 'elman' ? car.hidden : car.outputs.subarray(2));
-      assert.ok(first.cars.some((car) => state(car).some((value) => value !== 0)));
-      // …and the next race with the same drivers starts from zero and decides exactly as before.
-      const second = new Episode(trackById('monza'), genomes, memoryCfg);
-      for (const car of second.cars) assert.ok(state(car).every((value) => value === 0));
-      second.step();
-      assert.deepEqual(second.cars.map((car) => Array.from(car.outputs)), opening);
-    });
-  }
-
-  it('elman: the hidden layer reads its own previous state', () => {
-    const memoryShape = netShape({ ...cfg, memory: 'elman' });
-    const genome = randomGenome(genomeSize(memoryShape), createRng(19), 1);
-    const input = Float32Array.from({ length: memoryShape.inputs }, (_, i) => Math.sin(i));
-    const hidden = new Float32Array(memoryShape.hidden);
-    const output = new Float32Array(memoryShape.outputs);
-    forward(genome, memoryShape, input, hidden, output);
-    const once = Array.from(output);
-    forward(genome, memoryShape, input, hidden, output);
-    assert.notDeepEqual(Array.from(output), once, 'the same input reads differently with a state');
-    hidden.fill(0);
-    forward(genome, memoryShape, input, hidden, output);
-    assert.deepEqual(Array.from(output), once, 'and identically from the same state');
-  });
-
-  it('memory starts at zero in every race', () => {
-    for (const memory of ['elman', 'cells'] as const) {
-      const c = { ...defaultConfig, memory };
-      const dim = genomeSize(netShape(c));
-      const genome = randomGenome(dim, createRng(8), 0.6);
-      const first = new Episode(trackById('interlagos'), [genome], c);
-      for (let i = 0; i < 200; i++) first.step();
-      const second = new Episode(trackById('interlagos'), [genome], c);
-      assert.ok(second.cars[0].hidden.every((v) => v === 0) && second.cars[0].outputs.every((v) => v === 0), memory);
-      second.runToEnd();
-      const again = new Episode(trackById('interlagos'), [genome], c);
-      again.runToEnd();
-      assert.equal(second.cars[0].progress, again.cars[0].progress, memory);
-    }
+  it('finds the bias of each output', () => {
+    const genome = new Float32Array(dim);
+    genome[outputBiasIndex(shape, 1)] = 5;
+    const out = new Float32Array(shape.outputs);
+    forward(genome, shape, new Float32Array(shape.inputs), new Float32Array(shape.hidden), out);
+    assert.equal(out[1], 1);
+    assert.equal(out[0], 0);
   });
 
   it('sizes the genome to the shape of the network', () => {
-    const inputs = cfg.rayAngles.length + 6 + (cfg.mapAhead.length - 1) + 2 + 3;
+    const inputs = cfg.rayAngles.length + 2 + 6 + (cfg.mapAhead.length - 1) + 2 + 3;
     const h = cfg.hidden;
-    const none = netShape({ ...cfg, memory: 'none' });
-    assert.deepEqual(none, { inputs, hidden: h, outputs: 2, recurrent: false });
-    assert.equal(genomeSize(none), h * inputs + h + 2 * h + 2);
-    const elman = netShape({ ...cfg, memory: 'elman' });
-    assert.equal(genomeSize(elman), h * inputs + h + 2 * h + 2 + h * h);
-    const cells = netShape({ ...cfg, memory: 'cells' });
-    assert.deepEqual(cells, { inputs: inputs + 2, hidden: h, outputs: 4, recurrent: false });
-    assert.equal(genomeSize(cells), h * (inputs + 2) + h + 4 * h + 4);
+    assert.deepEqual(shape, { inputs, hidden: h, outputs: 2 });
+    assert.equal(dim, h * inputs + h + 2 * h + 2);
   });
 });
 
@@ -252,24 +176,9 @@ describe('simulation', () => {
     assert.ok(checked > 10_000);
   });
 
-  it('default config is the 82a3be6 format: 23 inputs, 314 weights', () => {
-    assert.equal(netShape(defaultConfig).inputs, 23);
-    assert.equal(genomeSize(netShape(defaultConfig)), 314);
-  });
-
-  it('counts and names the inputs of every sensor and memory combination', () => {
-    for (const positionSensors of [false, true]) {
-      for (const memory of ['none', 'elman', 'cells'] as const) {
-        const c = { ...defaultConfig, positionSensors, memory };
-        const shape = netShape(c);
-        assert.equal(inputLabels(c).length, shape.inputs, `${positionSensors} ${memory}`);
-        assert.equal(shape.inputs, 23 + (positionSensors ? 2 : 0) + (memory === 'cells' ? 2 : 0));
-        assert.equal(shape.outputs, memory === 'cells' ? 4 : 2);
-        const h = c.hidden;
-        const expected = h * shape.inputs + h + shape.outputs * h + shape.outputs + (memory === 'elman' ? h * h : 0);
-        assert.equal(genomeSize(shape), expected);
-      }
-    }
+  it('default config is the final format: 25 inputs, 338 weights', () => {
+    assert.equal(netShape(defaultConfig).inputs, 25);
+    assert.equal(genomeSize(netShape(defaultConfig)), 338);
   });
 
   it('names every input and output for the interface, and gives every car its own state', () => {
@@ -283,15 +192,20 @@ describe('simulation', () => {
     }
   });
 
+  it('gives every input and output a stable, unique key', () => {
+    const keys = inputKeys(defaultConfig);
+    assert.equal(keys.length, netShape(defaultConfig).inputs);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(OUTPUT_KEYS.length, netShape(defaultConfig).outputs);
+  });
+
   it('tells the network where the car sits across the road and how it points: signed, right positive', () => {
     // A test track: a 400 m circle, 14 m wide, driven clockwise on screen (a long right-hander).
     const circle: ControlPoint[] = Array.from({ length: 36 }, (_, i) => [400 * Math.cos((i * Math.PI) / 18), 400 * Math.sin((i * Math.PI) / 18)]);
     const track = buildTrack('teste', 'Teste', circle, { halfWidth: 7 });
-    const positionCfg = { ...cfg, positionSensors: true };
-    const positionDim = genomeSize(netShape(positionCfg));
     const nRays = cfg.rayAngles.length;
     const sense = (offset: number, angle: number) => {
-      const episode = new Episode(track, [new Float32Array(positionDim)], positionCfg);
+      const episode = new Episode(track, [new Float32Array(dim)], cfg);
       const car = episode.cars[0];
       const i = 40;
       // Right of the direction of travel is (−ty, tx) in screen coordinates (y grows downwards).
@@ -310,9 +224,10 @@ describe('simulation', () => {
     const [left, towardsLeft] = sense(-6.5, -1.2);
     assert.ok(Math.abs(left + 6.5 / 7) < 0.01, `near the left edge reads ${left}`);
     assert.ok(Math.abs(towardsLeft + Math.sin(1.2)) < 0.01, `pointing 1.2 rad left reads ${towardsLeft}`);
-    const labels = inputLabels(positionCfg);
+    const labels = inputLabels(cfg);
     assert.equal(labels[nRays], 'posição lateral');
     assert.equal(labels[nRays + 1], 'ângulo c/ pista');
+    assert.deepEqual(inputKeys(cfg).slice(nRays, nRays + 2), ['lateral', 'angle']);
   });
 
   it('sends a car that drives flat out with the wheel centred off the track', () => {
@@ -323,121 +238,24 @@ describe('simulation', () => {
     assert.equal(episode.cars[0].status, 'crashed');
   });
 
-  it('drives the pedals directly when controls are pedals', () => {
-    const c = { ...defaultConfig, controls: 'pedals' as const };
-    const shape = netShape(c);
-    const floored = new Float32Array(genomeSize(shape));
-    floored[outputBiasIndex(shape, 1)] = 5; // output 1 saturates at +1
-    const braking = new Float32Array(genomeSize(shape));
-    braking[outputBiasIndex(shape, 1)] = -5;
-    const go = new Episode(trackById('interlagos'), [floored], c);
-    const stay = new Episode(trackById('interlagos'), [braking], c);
-    for (let i = 0; i < 60; i++) { go.step(); stay.step(); }
-    assert.equal(go.cars[0].pedal, 1);
-    assert.ok(go.cars[0].vx > 5);
-    assert.equal(stay.cars[0].pedal, -1);
-    assert.ok(stay.cars[0].vx < 0.1);
-  });
-
-  it('names output 1 after what it drives', () => {
-    assert.equal(outputLabels(defaultConfig)[1], 'vel. alvo');
-    assert.equal(outputLabels({ ...defaultConfig, controls: 'pedals' })[1], 'pedal');
-  });
-});
-
-describe('training noise', () => {
-  it('adds no noise unless asked: same race bit for bit', () => {
-    const rng = createRng(13);
-    const genomes = Array.from({ length: 8 }, () => randomGenome(dim, rng));
-    const plain = new Episode(trackById('spielberg'), genomes, cfg);
-    const seeded = new Episode(trackById('spielberg'), genomes, cfg, { noiseSeed: 99 });
-    plain.runToEnd();
-    seeded.runToEnd();
-    assert.deepEqual(seeded.scores(), plain.scores());
-  });
-
-  it("a car's noisy race is the same alone and in a crowd", () => {
-    const c = { ...defaultConfig, noise: 0.05 };
+  it("a car's race is the same alone and in a crowd", () => {
     const rng = createRng(17);
     const genomes = Array.from({ length: 10 }, () => randomGenome(dim, rng, 0.5));
-    const crowd = new Episode(trackById('spielberg'), genomes, c, { noiseSeed: 4242 });
+    const crowd = new Episode(trackById('spielberg'), genomes, cfg);
     for (let i = 0; i < 400; i++) crowd.step();
-    const alone = new Episode(trackById('spielberg'), [genomes[7]], c, { noiseSeed: 4242, carIdOffset: 7 });
+    const alone = new Episode(trackById('spielberg'), [genomes[7]], cfg, { carIdOffset: 7 });
     for (let i = 0; i < 400; i++) alone.step();
+    assert.equal(alone.cars[0].id, crowd.cars[7].id);
     assert.equal(alone.cars[0].x, crowd.cars[7].x);
     assert.equal(alone.cars[0].progress, crowd.cars[7].progress);
   });
 
-  it('seeds each car from the episode seed and its own id', () => {
-    const seeds = [0, 1, 4242, 0xffffffff].flatMap((noiseSeed) => [0, 1, 2, 7, 1000].map((id) => carNoiseSeed(noiseSeed, id)));
-    for (const seed of seeds) assert.ok(Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32, `${seed}`);
-    assert.equal(new Set(seeds).size, seeds.length);
-    assert.equal(carNoiseSeed(4242, 7), carNoiseSeed(4242, 7));
-  });
-
   it('numbers the cars from carIdOffset and keeps the options it was made with', () => {
     const genomes = Array.from({ length: 3 }, () => new Float32Array(dim));
-    const episode = new Episode(trackById('spielberg'), genomes, cfg, { noiseSeed: 5, carIdOffset: 10 });
+    const episode = new Episode(trackById('spielberg'), genomes, cfg, { carIdOffset: 10 });
     assert.deepEqual(episode.cars.map((car) => car.id), [10, 11, 12]);
-    assert.deepEqual(episode.options, { noiseSeed: 5, carIdOffset: 10 });
+    assert.deepEqual(episode.options, { carIdOffset: 10 });
     assert.deepEqual(new Episode(trackById('spielberg'), genomes, cfg).cars.map((car) => car.id), [0, 1, 2]);
-  });
-
-  it('starts each car a little off the line and off the road direction, by its own draw', () => {
-    const c = { ...defaultConfig, noise: 0.05 };
-    const track = trackById('spielberg');
-    const genomes = Array.from({ length: 6 }, () => new Float32Array(dim));
-    const pose = (episode: Episode) => episode.cars.map((car) => [car.x, car.y, car.heading]);
-    const a = new Episode(track, genomes, c, { noiseSeed: 7 });
-    const heading = Math.atan2(track.ty[0], track.tx[0]);
-    for (const car of a.cars) {
-      assert.ok(car.lateral !== 0 && Math.abs(car.lateral) <= 0.5 + 1e-9, `lateral ${car.lateral}`);
-      // Where the car sits is where the projection says it sits.
-      const out: Projection = { index: 0, seg: 0, u: 0, s: 0, lateral: 0 };
-      project(track, car.x, car.y, 0, out);
-      assert.deepEqual([car.index, car.seg, car.u, car.s, car.lateral], [out.index, out.seg, out.u, out.s, out.lateral]);
-      const turn = car.heading - heading;
-      assert.ok(turn !== 0 && Math.abs(turn) <= Math.PI / 180, `heading off by ${turn}`);
-    }
-    assert.equal(new Set(a.cars.map((car) => car.lateral)).size, a.cars.length, 'every car draws its own start');
-    assert.deepEqual(pose(new Episode(track, genomes, c, { noiseSeed: 7 })), pose(a));
-    assert.notDeepEqual(pose(new Episode(track, genomes, c, { noiseSeed: 8 })), pose(a));
-  });
-
-  it('reads the rays through multiplicative noise, kept inside [0, 1]', () => {
-    const c = { ...defaultConfig, noise: 0.05 };
-    const track = trackById('monaco');
-    const episode = new Episode(track, [new Float32Array(dim)], c, { noiseSeed: 3 });
-    const car = episode.cars[0];
-    let noisy = 0;
-    for (let step = 0; step < 30; step++) {
-      const pose = { x: car.x, y: car.y, heading: car.heading, index: car.index };
-      episode.step();
-      c.rayAngles.forEach((angle, r) => {
-        const range = c.rayRanges[r];
-        const a = pose.heading + angle;
-        const window = Math.ceil(range / track.spacing) + 2;
-        const clean = castRay(track, pose.x, pose.y, Math.cos(a), Math.sin(a), range, pose.index, window) / range;
-        const read = car.inputs[r];
-        assert.ok(read >= 0 && read <= 1, `ray ${r} reads ${read}`);
-        if (read < 1) assert.ok(Math.abs(read - clean) <= 0.3 * clean + 1e-6, `ray ${r}: ${read} against ${clean}`);
-        if (Math.abs(read - clean) > 1e-4) noisy++;
-      });
-    }
-    assert.equal(car.status, 'running');
-    assert.ok(noisy > 100, `${noisy} noisy readings`);
-  });
-
-  it('gives every training generation its own noise seed, whichever way it runs', () => {
-    const options = { track: trackById('spielberg'), algorithm: 'es' as const, popSize: 6, seed: 12 };
-    const trainer = new Trainer({ ...options, cfg: { ...defaultConfig, noise: 0.05 } });
-    const noiseSeed = (generation: number) => (12 * 1_000_003 + generation) >>> 0;
-    assert.equal(trainer.episode.options.noiseSeed, noiseSeed(1));
-    trainer.runGeneration();
-    assert.equal(trainer.episode.options.noiseSeed, noiseSeed(2));
-    while (trainer.step() === null);
-    assert.equal(trainer.episode.options.noiseSeed, noiseSeed(3));
-    assert.equal(new Trainer({ ...options, cfg }).episode.options.noiseSeed, undefined);
   });
 });
 

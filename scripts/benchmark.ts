@@ -15,11 +15,9 @@
  *
  *   npm run bench -- --track interlagos,spa --seeds 5 --generations 300 --algorithms es --full
  *
- * `--set key=value,…` turns on experimental parts of the simulation for every run (the switches
- * are in `overrides.ts`), and each table's header shows the config the workers actually built and
- * the size of its network. `--json <file>` also writes the arguments and every run's outcome.
+ * `--json <file>` also writes the arguments and every run's outcome.
  *
- *   npm run bench -- --timing [--generations 300] [--algorithms cmaes] [--set memory=elman]
+ *   npm run bench -- --timing [--generations 300] [--algorithms genetic]
  *
  * measures instead how long one generation takes when all 60 cars drive the full race on the
  * default track: it trains with the first of `--algorithms` (`es` by default) until a car finishes
@@ -30,13 +28,11 @@
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { defaultConfig, type SimConfig } from '../src/core/config';
-import { genomeSize } from '../src/core/network';
-import { Episode, netShape } from '../src/core/simulation';
+import { defaultConfig } from '../src/core/config';
+import { Episode } from '../src/core/simulation';
 import { Trainer } from '../src/core/trainer';
 import { DEFAULT_TRACK_ID, trackById } from '../src/core/tracks';
 import { algorithmInfo, algorithms, type AlgorithmId } from '../src/evolution';
-import { parseOverrides } from './overrides';
 
 interface Task {
   track: string;
@@ -46,27 +42,20 @@ interface Task {
   population: number;
   /** Keep training after the first full race. */
   full: boolean;
-  /** The `--set` text; each worker builds its config from it. */
-  overrides: string;
 }
 
 interface Outcome {
   task: Task;
-  /** The config and network size the worker trained with. */
-  config: string;
-  inputs: number;
-  weights: number;
   firstLap: number | null;
   fullRace: number | null;
   bestLap: number | null;
   seconds: number;
 }
 
+const cfg = defaultConfig;
+
 function train(task: Task): Outcome {
   const started = performance.now();
-  const overrides = parseOverrides(task.overrides);
-  const cfg = { ...defaultConfig, ...overrides };
-  const shape = netShape(cfg);
   const trainer = new Trainer({ track: trackById(task.track), algorithm: task.algorithm, popSize: task.population, seed: task.seed, cfg });
   let firstLap: number | null = null;
   let fullRace: number | null = null;
@@ -75,16 +64,7 @@ function train(task: Task): Outcome {
     if (firstLap === null && record.bestLaps >= 1) firstLap = g;
     if (fullRace === null && record.finished) fullRace = g;
   }
-  return {
-    task,
-    config: describeConfig(overrides),
-    inputs: shape.inputs,
-    weights: genomeSize(shape),
-    firstLap,
-    fullRace,
-    bestLap: trainer.bestLapTime,
-    seconds: (performance.now() - started) / 1000,
-  };
+  return { task, firstLap, fullRace, bestLap: trainer.bestLapTime, seconds: (performance.now() - started) / 1000 };
 }
 
 if (!isMainThread) {
@@ -109,15 +89,13 @@ async function compare(option: (name: string, fallback: string) => string): Prom
   const chosen = option('algorithms', algorithms.map((a) => a.id).join(',')).split(',') as AlgorithmId[];
   const workers = Math.max(1, Number(option('workers', String(availableParallelism() - 1))));
   const full = process.argv.includes('--full');
-  const overrides = option('set', '');
-  const cfg = { ...defaultConfig, ...parseOverrides(overrides) }; // a bad --set fails here, before any training
   const json = option('json', '');
 
   const tasks: Task[] = [];
   for (const track of tracks) {
     trackById(track); // fail early on an unknown id
     for (const algorithm of chosen) {
-      for (let seed = 1; seed <= seeds; seed++) tasks.push({ track, algorithm, seed, generations, population, full, overrides });
+      for (let seed = 1; seed <= seeds; seed++) tasks.push({ track, algorithm, seed, generations, population, full });
     }
   }
 
@@ -127,13 +105,10 @@ async function compare(option: (name: string, fallback: string) => string): Prom
 
   for (const track of tracks) {
     const info = trackById(track);
-    // As the workers report it: a --set that never reached them would show here as the default.
-    const built = outcomes.find((o) => o.task.track === track)!;
     console.log(
       `\nPista: ${info.name} (${info.length.toFixed(0)} m) | ${seeds} seeds | ${full ? '' : 'até '}${generations} gerações | ` +
-        `${population} carros | corrida = ${cfg.targetLaps} voltas seguidas`,
+        `${population} carros | corrida = ${cfg.targetLaps} voltas seguidas\n`,
     );
-    console.log(`config: ${built.config} | entradas ${built.inputs}, pesos ${built.weights}\n`);
     console.log('| Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |');
     console.log('|---|---|---|---|---|---|');
     for (const algorithm of chosen) {
@@ -183,10 +158,7 @@ function timing(option: (name: string, fallback: string) => string): void {
   const population = Number(option('population', '60'));
   const generations = Number(option('generations', '0'));
   const algorithm = algorithmInfo(option('algorithms', 'es').split(',')[0] as AlgorithmId);
-  const overrides = parseOverrides(option('set', ''));
-  const cfg = { ...defaultConfig, ...overrides };
-  const shape = netShape(cfg);
-  console.log(`${algorithm.name} | config: ${describeConfig(overrides)} | entradas ${shape.inputs}, pesos ${genomeSize(shape)}`);
+  console.log(algorithm.name);
   const track = trackById(DEFAULT_TRACK_ID);
   const trainer = new Trainer({ track, algorithm: algorithm.id, popSize: population, seed: 1, cfg });
   let generation = 0;
@@ -211,11 +183,6 @@ function timing(option: (name: string, fallback: string) => string): void {
   console.log(`Uma geração com ${population} carros fazendo a corrida inteira: mediana ${median(times)!.toFixed(2)} s`);
   // A quicker driver makes a shorter race, so the cost per simulated second compares networks too.
   console.log(`Custo: ${((median(times)! * 1000) / median(raceTimes)!).toFixed(1)} ms por segundo de prova`);
-}
-
-/** The overrides as `key=value,…`, or "padrão" when there are none. */
-function describeConfig(overrides: Partial<SimConfig>): string {
-  return Object.entries(overrides).map(([key, value]) => `${key}=${value}`).join(',') || 'padrão';
 }
 
 function median(values: number[]): number | null {

@@ -128,10 +128,7 @@ export class Trainer {
   }
 
   private startEpisode(): void {
-    // With training noise each generation races through its own draw, set by the trainer's seed
-    // and the number of the generation about to race, whether it then runs step by step or whole.
-    const options = this.cfg.noise > 0 ? { noiseSeed: (this.seed * 1_000_003 + this.generation) >>> 0 } : {};
-    this.episode = new Episode(this.track, this.optimizer.ask(), this.cfg, options);
+    this.episode = new Episode(this.track, this.optimizer.ask(), this.cfg);
   }
 
   private finishGeneration(): GenerationRecord {

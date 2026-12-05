@@ -1,6 +1,5 @@
 import { defaultConfig, type SimConfig } from './config';
 import { forward, type NetShape } from './network';
-import { createRng, type Rng } from './rng';
 import { project, sampleRoad, type Projection, type RoadSample, type Track } from './track';
 import { createVehicle, stepVehicle, tyreCondition, type VehicleState } from './vehicle';
 
@@ -8,17 +7,12 @@ export type CarStatus = 'running' | 'crashed' | 'spun' | 'stalled' | 'finished' 
 
 /**
  * What the network reads besides the distance rays, in order: where the car sits across the road
- * and the angle it makes with it (only with `positionSensors`), speed, sideways drift, yaw rate,
- * longitudinal and lateral acceleration, steering position, how tight the road gets in each
- * stretch of the track map, slope and banking ahead, grip left in the front and rear tyres, DRS.
+ * and the angle it makes with it, speed, sideways drift, yaw rate, longitudinal and lateral
+ * acceleration, steering position, how tight the road gets in each stretch of the track map,
+ * slope and banking ahead, grip left in the front and rear tyres, DRS.
  */
 export function inputCount(cfg: SimConfig): number {
-  return cfg.rayAngles.length + (cfg.positionSensors ? 2 : 0) + 6 + (cfg.mapAhead.length - 1) + 2 + 3 + memoryCells(cfg);
-}
-
-/** With memory cells, the network has this many extra outputs that come back as its last inputs. */
-export function memoryCells(cfg: SimConfig): number {
-  return cfg.memory === 'cells' ? 2 : 0;
+  return cfg.rayAngles.length + 2 + 6 + (cfg.mapAhead.length - 1) + 2 + 3;
 }
 
 /** Short pt-BR names of the network's inputs, for the interface. */
@@ -30,24 +24,32 @@ export function inputLabels(cfg: SimConfig): string[] {
   const map = cfg.mapAhead.slice(1).map((distance) => `curva até ${distance} m`);
   return [
     ...rays,
-    ...(cfg.positionSensors ? ['posição lateral', 'ângulo c/ pista'] : []),
+    'posição lateral', 'ângulo c/ pista',
     'velocidade', 'deriva', 'guinada', 'acel. long.', 'acel. lateral', 'volante',
     ...map,
     'rampa adiante', 'incl. lateral', 'pneus diant.', 'pneus tras.', 'DRS',
-    ...memoryLabels(cfg),
   ];
 }
 
-function memoryLabels(cfg: SimConfig): string[] {
-  return Array.from({ length: memoryCells(cfg) }, (_, m) => `memória ${m + 1}`);
+/**
+ * Stable ids of the network's inputs, in the same order as `inputLabels`: the interface and saved
+ * drivers refer to an input by its key, which does not change with the language.
+ */
+export function inputKeys(cfg: SimConfig): string[] {
+  return [
+    ...cfg.rayAngles.map((angle) => `ray:${Math.round((angle * 180) / Math.PI)}`),
+    'lateral', 'angle',
+    'speed', 'drift', 'yaw', 'accel-long', 'accel-lat', 'steer',
+    ...cfg.mapAhead.slice(1).map((distance) => `map:${distance}`),
+    'grade', 'bank', 'grip-front', 'grip-rear', 'drs',
+  ];
 }
 
-export function outputLabels(cfg: SimConfig): string[] {
-  return ['volante', cfg.controls === 'pedals' ? 'pedal' : 'vel. alvo', ...memoryLabels(cfg)];
-}
+/** Stable ids of the network's outputs: the steering wheel and the speed the driver wants. */
+export const OUTPUT_KEYS: string[] = ['steer', 'speed'];
 
 export const INPUT_LABELS: string[] = inputLabels(defaultConfig);
-export const OUTPUT_LABELS: string[] = outputLabels(defaultConfig);
+export const OUTPUT_LABELS: string[] = ['volante', 'vel. alvo'];
 
 export interface Car extends VehicleState {
   id: number;
@@ -58,9 +60,9 @@ export interface Car extends VehicleState {
   roll: number;
   /** Total speed, m/s. */
   speed: number;
-  /** Speed the network asked for (m/s), NaN when it drives the pedals itself… */
+  /** Speed the network asked for (m/s)… */
   targetSpeed: number;
-  /** …and the pedal (−1 full brake … +1 full throttle). */
+  /** …and the pedal that produced (−1 full brake … +1 full throttle). */
   pedal: number;
   status: CarStatus;
   /** Metres travelled along the lap since the start (can go negative when driving backwards). */
@@ -78,10 +80,7 @@ export interface Car extends VehicleState {
   bestLap: number;
   stallClock: number;
   stallReference: number;
-  /**
-   * Network activations, kept for the UI. With memory they are also the network's state, which
-   * every race starts at zero: `hidden` for the recurrent network, `outputs` for memory cells.
-   */
+  /** Network activations, kept for the UI. */
   inputs: Float32Array;
   hidden: Float32Array;
   outputs: Float32Array;
@@ -98,7 +97,7 @@ export interface Score {
 }
 
 export function netShape(cfg: SimConfig): NetShape {
-  return { inputs: inputCount(cfg), hidden: cfg.hidden, outputs: 2 + memoryCells(cfg), recurrent: cfg.memory === 'elman' };
+  return { inputs: inputCount(cfg), hidden: cfg.hidden, outputs: 2 };
 }
 
 /** A car is out of the race once it left the track, spun or stopped. */
@@ -146,36 +145,14 @@ function trackMap(track: Track, mapAhead: number[]): Float32Array[] {
 }
 
 export interface EpisodeOptions {
-  /** Seed of the training noise; without it the race is clean, whatever `cfg.noise` says. */
-  noiseSeed?: number;
-  /** Car `i` gets the id `carIdOffset + i`, which picks its livery and its stream of noise. */
+  /** Car `i` gets the id `carIdOffset + i`, which picks its livery. */
   carIdOffset?: number;
-}
-
-/**
- * Seed of one car's noise stream, from the race's noise seed and the car's id. Integer mixing
- * only, so it gives the same seed on every engine, and a car draws the same noise whoever else
- * is in the race.
- */
-export function carNoiseSeed(noiseSeed: number, carId: number): number {
-  return mix32(mix32(noiseSeed) ^ Math.imul(carId, 0x9e3779b9));
-}
-
-/** MurmurHash3's finaliser: a bijection on 32 bits where each input bit flips about half the output. */
-function mix32(h: number): number {
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return h >>> 0;
 }
 
 /**
  * One generation's race: every genome drives its own car from the start line until it leaves
  * the track, spins, stalls, runs out of time, or the leader completes the target number of laps.
- * Cars do not collide with each other, so a car's race depends only on its genome and the track,
- * and with training noise on its id and the race's noise seed.
+ * Cars do not collide with each other, so the result depends only on the genome and the track.
  */
 export class Episode {
   readonly cars: Car[];
@@ -185,8 +162,6 @@ export class Episode {
   done = false;
   running: number;
 
-  /** Each car's own stream of training noise, in the order of `cars`; null in a clean race. */
-  private readonly noise: Rng[] | null;
   private readonly rayWindow: Int32Array;
   private readonly aheadSamples: number;
   private readonly rayCos: Float64Array;
@@ -236,14 +211,10 @@ export class Episode {
     this.running = genomes.length;
 
     const firstId = options.carIdOffset ?? 0;
-    const { noiseSeed } = options;
-    this.noise =
-      cfg.noise > 0 && noiseSeed !== undefined ? genomes.map((_, i) => createRng(carNoiseSeed(noiseSeed, firstId + i))) : null;
-
     sampleRoad(track, 0, 0, 0, this.road);
     const heading = Math.atan2(track.ty[0], track.tx[0]);
-    this.cars = genomes.map((genome, i) => {
-      const car = Object.assign(createVehicle(cfg.car, track.cx[0], track.cy[0], heading), {
+    this.cars = genomes.map((genome, i) =>
+      Object.assign(createVehicle(cfg.car, track.cx[0], track.cy[0], heading), {
         id: firstId + i,
         genome,
         z: this.road.z,
@@ -269,30 +240,8 @@ export class Episode {
         inputs: new Float32Array(this.shape.inputs),
         hidden: new Float32Array(this.shape.hidden),
         outputs: new Float32Array(this.shape.outputs),
-      });
-      if (this.noise) this.jitterStart(car, this.noise[i]);
-      return car;
-    });
-  }
-
-  /**
-   * Training noise on the grid: the car starts up to half a metre to either side, along the
-   * road's normal at the line, and up to a degree off the road's direction. Its place on the lap
-   * and the surface under it are measured where it now stands.
-   */
-  private jitterStart(car: Car, rng: Rng): void {
-    const { track } = this;
-    const offset = rng.next() - 0.5; // m, positive to the left
-    const turn = (2 * rng.next() - 1) * (Math.PI / 180);
-    car.x = track.cx[0] + track.ty[0] * offset;
-    car.y = track.cy[0] - track.tx[0] * offset;
-    car.heading += turn;
-    project(track, car.x, car.y, 0, car);
-    const road: RoadSample = { tx: 1, ty: 0, z: 0, grade: 0, bank: 0, vcurv: 0 };
-    sampleRoad(track, car.seg, car.u, car.lateral, road);
-    car.z = road.z;
-    car.pitch = road.grade;
-    car.roll = road.bank;
+      }),
+    );
   }
 
   /** Advances the race by one control step (several physics sub-steps). */
@@ -305,32 +254,20 @@ export class Episode {
     const nMap = map.length;
     const limit = track.halfWidth - cfg.carWidth / 2;
     const target = cfg.targetLaps * track.length;
-    const noise = this.noise;
     let finished = false;
 
-    for (let c = 0; c < this.cars.length; c++) {
-      const car = this.cars[c];
+    for (const car of this.cars) {
       if (car.status !== 'running') continue;
       const inputs = car.inputs;
 
-      // Sense: distance to the walls along each ray (in a noisy training race, each reading scaled
-      // by its own random factor near 1)…
+      // Sense: distance to the walls along each ray…
       this.castRays(car);
-      if (noise) {
-        const rng = noise[c];
-        for (let r = 0; r < nRays; r++) {
-          const reading = inputs[r] * (1 + cfg.noise * rng.normal());
-          inputs[r] = reading < 0 ? 0 : reading > 1 ? 1 : reading;
-        }
-      }
       let k = nRays;
       // …where the car sits across the road (−1 at the left edge, +1 at the right) and the sine of
       // the angle between its heading and the road (positive pointing right). The rays only give
       // these indirectly, and in a corner, where the walls curve away, not at all…
-      if (cfg.positionSensors) {
-        inputs[k++] = -car.lateral / track.halfWidth;
-        inputs[k++] = this.headingToRoad(car);
-      }
+      inputs[k++] = -car.lateral / track.halfWidth;
+      inputs[k++] = this.headingToRoad(car);
       // …what the driver feels through the seat and the wheel, which an inertial unit measures too
       // (`ax` and `ay` are its accelerometer: tyres and air, without gravity)…
       inputs[k++] = car.vx / cfg.speedScale;
@@ -350,24 +287,15 @@ export class Episode {
       inputs[k++] = clamp(((tyreCondition(temp[0], wear[0]) + tyreCondition(temp[1], wear[1])) / 2 - 1) * 10, 3);
       inputs[k++] = clamp(((tyreCondition(temp[2], wear[2]) + tyreCondition(temp[3], wear[3])) / 2 - 1) * 10, 3);
       inputs[k++] = car.drs;
-      // Memory cells: what the network wrote on the previous step (zero when the race starts).
-      for (let m = 2; m < this.shape.outputs; m++) inputs[k++] = car.outputs[m];
 
-      // Decide. Output 0 is the steering wheel; output 1 is the speed the driver wants right now,
-      // which the driver's foot turns into throttle or brake, or with `controls: 'pedals'` the
-      // pedal itself. Everything after that is physics: grip, downforce, tyres, brakes and weight
-      // transfer decide whether the car makes it.
+      // Decide. Output 0 is the steering wheel; output 1 is the speed the driver wants right now.
+      // The driver's foot turns that speed into throttle or brake. Everything after that is
+      // physics: grip, downforce, tyres, brakes and weight transfer decide whether the car makes it.
       forward(car.genome, this.shape, inputs, car.hidden, car.outputs);
+      car.targetSpeed = ((car.outputs[1] + 1) / 2) * cfg.maxTargetSpeed;
       const maxSteerStep = cfg.steerRate * dt;
       car.steer += Math.max(-maxSteerStep, Math.min(maxSteerStep, car.outputs[0] - car.steer));
-      let pedal: number;
-      if (cfg.controls === 'pedals') {
-        car.targetSpeed = NaN;
-        pedal = clamp(car.outputs[1], 1);
-      } else {
-        car.targetSpeed = ((car.outputs[1] + 1) / 2) * cfg.maxTargetSpeed;
-        pedal = Math.max(-1, Math.min(1, (car.targetSpeed - car.vx) * cfg.pedalGain));
-      }
+      const pedal = Math.max(-1, Math.min(1, (car.targetSpeed - car.vx) * cfg.pedalGain));
       car.pedal = pedal;
 
       sampleRoad(track, car.seg, car.u, car.lateral, road);

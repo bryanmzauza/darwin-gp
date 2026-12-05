@@ -22,7 +22,6 @@ const hints: Record<AlgorithmId, string> = {
   hill: 'Um piloto só. Testa pequenas variações dele e troca apenas quando alguma vai mais longe.',
   genetic: 'Uma população inteira: os melhores viram pais, os filhos misturam os genes e sofrem mutações.',
   es: 'Ajusta uma distribuição de pilotos: move a média na direção dos melhores e regula sozinha o tamanho do passo. Nos testes, é a que aprende os circuitos reais mais depressa.',
-  cmaes: 'Experimental: estratégia evolutiva que aprende quais pesos devem mudar juntos.',
   de: 'Cada piloto enfrenta um desafiante montado com as diferenças entre outros três. Fica quem for melhor.',
 };
 
