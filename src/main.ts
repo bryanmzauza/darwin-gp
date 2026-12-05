@@ -19,7 +19,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const hints: Record<AlgorithmId, string> = {
   random:
     'Sorteia pilotos novos a cada geração e guarda só o melhor. É a régua: quem não ganha dela não está aprendendo.',
-  hill: 'Um piloto só. Testa variações dele e troca apenas quando alguma vai mais longe. Alonga o passo quando acerta, encurta quando erra e, se empacar, recomeça de um piloto novo sem perder o campeão.',
+  hill: 'Um piloto só. Testa pequenas variações dele e troca apenas quando alguma vai mais longe.',
   genetic: 'Uma população inteira: os melhores viram pais, os filhos misturam os genes e sofrem mutações.',
   es: 'Ajusta uma distribuição de pilotos: move a média na direção dos melhores e regula sozinha o tamanho do passo. Nos testes, é a que aprende os circuitos reais mais depressa.',
   de: 'Cada piloto enfrenta um desafiante: ele mesmo, puxado na direção de um dos melhores e empurrado pela diferença entre outros dois. Fica quem for melhor, e a força do puxão se ajusta pelo que deu certo.',

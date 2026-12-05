@@ -217,12 +217,12 @@ Todos falam o mesmo protocolo de dois verbos, `ask()` (quais pilotos quer testar
 | Algoritmo | Ideia |
 |---|---|
 | Busca aleatória | Sorteia pilotos novos e guarda só o melhor. É a régua: quem não ganha dela não está aprendendo. |
-| Subida de encosta | Um único piloto; testa variações dele e troca só quando alguma vai mais longe. O passo cresce depois de um acerto e encolhe a cada geração sem acerto; quando fica minúsculo por muito tempo, recomeça de um piloto novo, e o campeão fica guardado. |
+| Subida de encosta | Um único piloto; testa variações dele com passos de três tamanhos e troca só quando alguma vai mais longe. |
 | Algoritmo genético | População inteira, seleção por torneio, crossover uniforme, mutação e elitismo. |
 | Estratégia evolutiva | (μ/μ_w, λ) com passo autoadaptativo: move a média da distribuição na direção dos melhores e ajusta σ sozinha. |
 | Evolução diferencial | current-to-pbest/1/bin com parâmetros autoadaptativos: o desafiante de cada piloto é ele mesmo, puxado na direção de um dos melhores e empurrado pela diferença entre outros dois. A escala e a taxa de cruzamento de cada um são sorteadas em torno de médias que seguem os desafiantes que venceram. |
 
-Nos circuitos reais, **só a estratégia evolutiva e o algoritmo genético aprendem de forma confiável**. A busca aleatória não completou nenhuma volta em 120 gerações, em nenhum dos cinco circuitos testados, e a evolução diferencial completou uma única corrida em 50 tentativas. A subida de encosta às vezes chega lá: um único piloto fica preso num ótimo local com facilidade. Os números estão abaixo.
+Nos circuitos reais, com a rede atual (25 sensores), 120 gerações e 10 seeds em cada um dos cinco circuitos testados, **a estratégia evolutiva, o algoritmo genético e a evolução diferencial aprendem de forma confiável**. A estratégia evolutiva e o algoritmo genético completaram a corrida nas 50 tentativas, e a evolução diferencial em 47 de 50 (7 de 10 em Mônaco). A subida de encosta completou 28 de 50, só 1 de 10 em Mônaco: um único piloto fica preso num ótimo local com facilidade. A busca aleatória ainda não foi medida com a rede atual; na medição anterior, não completou nenhuma volta. Os números detalhados da medição anterior estão abaixo.
 
 ## Benchmark
 
