@@ -232,6 +232,8 @@ npm run bench -- --track interlagos,spielberg,monza,spa,monaco --seeds 10 --gene
 
 Cada algoritmo treina do zero em 10 seeds, com 60 carros por geração e até 120 gerações. O treino de cada seed para na primeira corrida completa (duas voltas seguidas sem sair da pista). Foram 250 treinos em 390 s, num Ryzen 7 8700G com 8 threads. O `bench` empacota o script com o Vite antes de rodar, porque assim a simulação fica bem mais rápida do que pelo `tsx`. Outras opções: `--algorithms es,genetic`, `--population`.
 
+As tabelas abaixo foram medidas com a rede anterior, de 23 sensores, antes dos sensores de posição, e vão ser medidas de novo.
+
 **Interlagos** (4309 m):
 
 | Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |
