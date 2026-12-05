@@ -232,7 +232,7 @@ npm run bench -- --track interlagos,spielberg,monza,spa,monaco --seeds 10 --gene
 
 Cada algoritmo treina do zero em 10 seeds, com 60 carros por geração e até 120 gerações. O treino de cada seed para na primeira corrida completa (duas voltas seguidas sem sair da pista). Foram 250 treinos em 390 s, num Ryzen 7 8700G com 8 threads. O `bench` empacota o script com o Vite antes de rodar, porque assim a simulação fica bem mais rápida do que pelo `tsx`. Outras opções: `--algorithms es,genetic`, `--population`.
 
-As tabelas abaixo foram medidas com a rede anterior, de 23 sensores, antes dos sensores de posição, e vão ser medidas de novo.
+Tudo daqui até o fim desta seção (as tabelas, o que elas mostram, a volta de 84,7 s e o tempo por geração) foi medido com a rede anterior, de 23 sensores, e com a evolução diferencial anterior (DE/rand/1/bin, com escala e cruzamento fixos). Vai ser medido de novo.
 
 **Interlagos** (4309 m):
 
@@ -296,7 +296,7 @@ O que as tabelas mostram:
 npm run bench -- --timing --generations 300 --workers 8
 ```
 
-Depois de 300 gerações da estratégia evolutiva em Interlagos, a melhor volta do treino caiu para **84,7 s**, contra 79,2 s do piloto de referência e uns 70 s da pole. É sem traçado calculado e sem plano de velocidades: só os sensores. O mesmo comando mede a velocidade da simulação. Uma geração de 60 carros fazendo a corrida inteira (173,2 s de prova) roda em **1,53 s** (mediana de cinco medições).
+Depois de 300 gerações da estratégia evolutiva em Interlagos, a melhor volta do treino caiu para **84,7 s**, contra 79,1 s do piloto de referência e uns 70 s da pole. É sem traçado calculado e sem plano de velocidades: só os sensores. O mesmo comando mede a velocidade da simulação. Uma geração de 60 carros fazendo a corrida inteira (173,2 s de prova) roda em **1,53 s** (mediana de cinco medições).
 
 ## Estrutura
 

@@ -2,7 +2,7 @@ import { argmax, randomGenome, type Optimizer, type OptimizerOptions } from './o
 
 /**
  * Hill climbing: keep one genome, try small random variations of it, and move only when a
- * variation scores at least as well. Step sizes are spread over three octaves so the same
+ * variation scores strictly better. Step sizes are spread over three octaves so the same
  * generation contains both careful refinements and long jumps out of a plateau.
  */
 export class HillClimbing implements Optimizer {

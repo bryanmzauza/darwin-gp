@@ -13,5 +13,23 @@ describe('optimisers', () => {
       const { meanF, meanCR } = de.adaptation();
       assert.ok(meanF > 0 && meanF <= 1 && meanCR >= 0 && meanCR <= 1, `gen ${gen}: F ${meanF}, CR ${meanCR}`);
     }
+    const { meanF, meanCR } = de.adaptation();
+    assert.ok(meanF !== 0.5 || meanCR !== 0.5, `F ${meanF}, CR ${meanCR}: the means never moved`);
+  });
+
+  it('differential evolution repeats itself for the same seed', () => {
+    const a = new DifferentialEvolution({ dim: 20, popSize: 24, rng: createRng(5) });
+    const b = new DifferentialEvolution({ dim: 20, popSize: 24, rng: createRng(5) });
+    for (let gen = 0; gen < 5; gen++) {
+      const genomes = a.ask();
+      assert.deepEqual(b.ask(), genomes, `gen ${gen}`);
+      const fitness = genomes.map(sphere);
+      a.tell(fitness);
+      b.tell(fitness);
+    }
+  });
+
+  it('differential evolution refuses a population smaller than 3', () => {
+    assert.throws(() => new DifferentialEvolution({ dim: 20, popSize: 2, rng: createRng(1) }), /at least 3/);
   });
 });

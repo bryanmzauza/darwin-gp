@@ -28,6 +28,8 @@ export class DifferentialEvolution implements Optimizer {
      */
     private readonly params = { topShare: 0.1, learningRate: 0.1, spread: 0.1 },
   ) {
+    // Each challenger needs two other genomes besides its parent.
+    if (options.popSize < 3) throw new Error(`Differential evolution needs at least 3 genomes, got ${options.popSize}`);
     this.parents = initialPopulation(options);
   }
 

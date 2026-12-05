@@ -197,6 +197,14 @@ describe('simulation', () => {
     assert.equal(keys.length, netShape(defaultConfig).inputs);
     assert.equal(new Set(keys).size, keys.length);
     assert.equal(OUTPUT_KEYS.length, netShape(defaultConfig).outputs);
+    assert.deepEqual(keys, [
+      'ray:-90', 'ray:-45', 'ray:-20', 'ray:-8', 'ray:0', 'ray:8', 'ray:20', 'ray:45', 'ray:90',
+      'lateral', 'angle',
+      'speed', 'drift', 'yaw', 'accel-long', 'accel-lat', 'steer',
+      'map:50', 'map:150', 'map:300',
+      'grade', 'bank', 'grip-front', 'grip-rear', 'drs',
+    ]);
+    assert.deepEqual(OUTPUT_KEYS, ['steer', 'speed']);
   });
 
   it('tells the network where the car sits across the road and how it points: signed, right positive', () => {

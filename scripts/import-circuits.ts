@@ -17,6 +17,9 @@
  *  5. Resample every 5 m and scale to the official length.
  *  6. Cut down the crests left on fast straights that would lift the car (see limitCrests).
  *  7. Check corner radii, edges, slopes and relief, then write src/core/circuits/<id>.ts.
+ *
+ * The heights depend on the car (defaultConfig) and the reference driver, so a change to either
+ * needs a re-import.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -584,11 +587,13 @@ function capCurvature(z: number[], run: number[], kappa: (k: number) => number, 
  * times the limit for the speed driven there (capCurvature). The samples either side, slower than
  * CREST_ANCHOR_SPEED, hold it in place: every sample driven below 200 km/h keeps its height
  * exactly, and so does every stretch that keeps to the limit. Between 200 and 250 km/h a sample
- * is held to the limit for its own speed, like the faster ones, which lets the lowered crest
- * rejoin the road smoothly; inside a stretch, the road goes down only around crests sharper than
- * the aim. Lowering a crest can change the speeds (more grip in a fast bend over it), so the track
- * is rebuilt, driven and checked again, at most CREST_ROUNDS times. Heights only go down and the
- * slow samples never move, so the lap still ends at the level it starts.
+ * is held to the limit for its own speed, like the faster ones, which lets the lowered crest come
+ * back down to the road; where the two meet the slope still breaks, on ground driven below
+ * CREST_ANCHOR_SPEED (Spielberg, 3612 m, at 197 km/h: 0.37 g of unloading against 0.24 g before
+ * the cut). Inside a stretch, the road goes down only around crests sharper than the aim. Lowering
+ * a crest can change the speeds (more grip in a fast bend over it), so the track is rebuilt,
+ * driven and checked again, at most CREST_ROUNDS times. Heights only go down and the slow samples
+ * never move, so the lap still ends at the level it starts.
  */
 function limitCrests(z: number[], step: number, build: () => Track): Crests {
   const g = defaultConfig.car.gravity;

@@ -32,8 +32,9 @@ export function inputLabels(cfg: SimConfig): string[] {
 }
 
 /**
- * Stable ids of the network's inputs, in the same order as `inputLabels`: the interface and saved
- * drivers refer to an input by its key, which does not change with the language.
+ * Stable ids of the network's inputs, in the same order as `inputLabels`. Unlike the labels they
+ * do not change with the language, so they can name an input in the interface (help texts,
+ * translations) and, later, in saved drivers.
  */
 export function inputKeys(cfg: SimConfig): string[] {
   return [
