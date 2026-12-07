@@ -92,9 +92,11 @@ async function compare(option: (name: string, fallback: string) => string): Prom
   const full = process.argv.includes('--full');
   const json = option('json', '');
   // Written only after all the training, so a bad path would throw that work away: try it now.
+  // Appending nothing creates the file if needed and fails on a bad folder, but leaves earlier
+  // results alone, should this run stop before writing (an unknown track id, Ctrl-C).
   if (json) {
     try {
-      writeFileSync(json, '');
+      writeFileSync(json, '', { flag: 'a' });
     } catch (error) {
       console.error(`cannot write --json ${json}: ${(error as Error).message}`);
       process.exit(1);
