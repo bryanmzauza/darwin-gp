@@ -467,19 +467,21 @@ function toggleFullscreen(): void {
 // The circuit panel listens on the document too, and was set up earlier: an Esc that closed its
 // list arrives here already marked as handled.
 document.addEventListener('keydown', (event) => {
-  // A held key repeats: one camera change or one pause per press, not a flicker.
-  if (event.defaultPrevented || event.repeat) return;
+  if (event.defaultPrevented) return;
   const target = event.target instanceof HTMLElement ? event.target : document.body;
   const shortcut = shortcutFor(event.key, target, { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey });
   if (!shortcut) return;
+  // Every repeat of a held space bar carries its own default action, a page down: each one is
+  // stopped, not only the first press.
+  if (shortcut.kind === 'pause') event.preventDefault();
+  // A held key repeats: one camera change or one pause per press, not a flicker.
+  if (event.repeat) return;
   switch (shortcut.kind) {
     case 'view':
       // Exactly a click on that camera's button; without WebGL only the map's exists.
       viewBox.querySelector<HTMLButtonElement>(`button[data-id="${views[shortcut.index].id}"]`)?.click();
       break;
     case 'pause':
-      // Otherwise the space bar would also scroll the page.
-      event.preventDefault();
       pauseButton.click();
       break;
     case 'fullscreen':
