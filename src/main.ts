@@ -14,7 +14,9 @@ import { HistoryChart } from './ui/historyChart';
 import { NetworkView } from './ui/networkView';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
+import { Sparkline } from './ui/sparkline';
 import { Telemetry } from './ui/telemetry';
+import { Toasts } from './ui/toasts';
 
 const cfg = defaultConfig;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -57,6 +59,8 @@ const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 const telemetry = new Telemetry($<HTMLCanvasElement>('telemetry'), cfg);
 const networkView = new NetworkView($<HTMLCanvasElement>('network'), cfg);
 const historyChart = new HistoryChart($<HTMLCanvasElement>('history'));
+const sparkline = new Sparkline($<HTMLCanvasElement>('sparkline'));
+const toasts = new Toasts($('toasts'));
 renderer.setTrack(trainer.track);
 renderer3d?.setTrack(trainer.track);
 
@@ -122,6 +126,14 @@ function log(key: TextKey, params: LogParams = {}, generation = trainer.generati
   renderLog();
 }
 
+/** A training milestone: an entry in the log, and a toast over the view, where it is seen at once. */
+function milestone(key: TextKey, params: Record<string, string | number>, generation: number): void {
+  log(key, params, generation);
+  // The log's sentence goes on after "Gen. 40: ", so it starts in lower case there.
+  const text = t(key, params);
+  toasts.show(t('toast', { n: generation, text: text.charAt(0).toLowerCase() + text.slice(1) }));
+}
+
 function clearLog(): void {
   logEntries.length = 0;
   renderLog();
@@ -131,22 +143,23 @@ function clearLog(): void {
 function onGeneration(record: GenerationRecord): void {
   if (!milestones.halfLap && record.bestLaps >= 0.5) {
     milestones.halfLap = true;
-    if (record.bestLaps < 1) log('log.halfLap', {}, record.generation);
+    if (record.bestLaps < 1) milestone('log.halfLap', {}, record.generation);
   }
   if (!milestones.firstLap && record.bestLaps >= 1) {
     milestones.firstLap = true;
-    log('log.firstLap', {}, record.generation);
+    milestone('log.firstLap', {}, record.generation);
   }
   if (!milestones.fullRace && record.finished) {
     milestones.fullRace = true;
-    log('log.fullRace', { laps: cfg.targetLaps }, record.generation);
+    milestone('log.fullRace', { laps: cfg.targetLaps }, record.generation);
   }
   if (record.bestLapTime !== null && record.bestLapTime < milestones.lapRecord * 0.97) {
-    if (milestones.lapRecord < Infinity) log('log.lapRecord', { time: formatLap(record.bestLapTime) }, record.generation);
+    if (milestones.lapRecord < Infinity) milestone('log.lapRecord', { time: formatLap(record.bestLapTime) }, record.generation);
     milestones.lapRecord = record.bestLapTime;
   }
   telemetry.clear();
   historyChart.draw(trainer.history);
+  sparkline.draw(trainer.history);
 }
 
 // ---------- Controls ----------
@@ -212,6 +225,7 @@ function restart(): void {
   telemetry.clear();
   clearLog();
   historyChart.draw(trainer.history);
+  sparkline.draw(trainer.history);
 }
 
 population.addEventListener('change', restart);
@@ -361,6 +375,9 @@ const statLap = $('stat-lap');
 const statRecord = $('stat-record');
 const tower = $<HTMLOListElement>('tower');
 const scoreBox = $<HTMLDListElement>('score');
+
+// The header's record line stands for the full chart: a click takes the reader there.
+$('spark').addEventListener('click', () => $('history-section').scrollIntoView({ behavior: 'smooth', block: 'start' }));
 
 const TOWER_ROWS = 6;
 const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
@@ -584,11 +601,17 @@ onLangChange(() => {
   circuitPanel.refresh();
   networkView.relayout();
   historyChart.draw(trainer.history);
+  sparkline.draw(trainer.history);
   // A tower row rewrites its car number only when another car moves into it: forget them all.
   for (const row of towerCells) row.id = -1;
   refreshReadouts();
 });
 
 historyChart.draw(trainer.history);
-window.addEventListener('resize', () => historyChart.draw(trainer.history));
+sparkline.draw(trainer.history);
+// A browser zoom fires this too, and changes the pixel ratio both canvases are drawn at.
+window.addEventListener('resize', () => {
+  historyChart.draw(trainer.history);
+  sparkline.draw(trainer.history);
+});
 requestAnimationFrame(frame);

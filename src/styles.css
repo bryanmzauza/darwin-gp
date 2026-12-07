@@ -105,6 +105,27 @@ body {
   white-space: nowrap;
 }
 
+/*
+ * The record of every generation, beside the numbers. It is a button to the full chart: a quiet
+ * frame says so without competing with the numbers.
+ */
+.spark {
+  flex: none;
+  padding: 4px 6px;
+  background: transparent;
+  border-color: var(--rule);
+}
+
+.spark:hover {
+  border-color: var(--ink);
+}
+
+.spark canvas {
+  display: block;
+  width: 132px;
+  height: 36px;
+}
+
 /* Language: two small buttons at the right end of the masthead. The id outweighs .segmented.compact. */
 #lang {
   grid-template-columns: repeat(2, auto);
@@ -182,6 +203,41 @@ body {
   border-left: 4px solid var(--purple);
   text-align: left;
   box-shadow: 0 1px 4px rgba(27, 31, 36, 0.3);
+}
+
+/* Training milestones, under the badge: dark like the timing screen, with the record's purple. */
+.toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.toast {
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  background: rgba(27, 31, 36, 0.9);
+  color: var(--paper);
+  font-size: 14px;
+  border-left: 4px solid var(--purple);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(27, 31, 36, 0.3);
+  animation: toast-in 0.2s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
 }
 
 /* Three classes: it has to win over .segmented.compact below. */
@@ -724,24 +780,40 @@ button[aria-pressed='true'] {
     height: 270px;
   }
 
-  /* Title with the language beside it, the numbers on a row of their own. */
+  /*
+   * Title with the language beside it; the numbers on a row of their own, with the record line at
+   * its right end. The line spans the last two columns, so the language column stays as narrow as
+   * its buttons and the title keeps its width.
+   */
   .masthead {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: start;
     gap: 12px 16px;
   }
 
+  .title {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+
   .readout {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 2;
     flex-wrap: wrap;
     gap: 10px 22px;
     margin: 0;
   }
 
+  .spark {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    justify-self: end;
+    align-self: center;
+  }
+
   #lang {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
   }
 

@@ -25,6 +25,7 @@ export const pt = {
   'stat.record': 'Recorde',
   'stat.noLap': 'sem volta',
   'stat.runningValue': '{n} de {total}',
+  'spark.aria': 'Recorde ao longo das gerações: ir para o gráfico completo',
   'lang.aria': 'Idioma',
   'lang.pt': 'Português',
   'lang.en': 'Inglês',
@@ -166,6 +167,9 @@ export const pt = {
   'log.trackLearned': 'Novo circuito: {name}. Os pilotos levam o que aprenderam no anterior.',
   'log.glLost': 'A vista 3D parou (a placa de vídeo liberou o contexto WebGL). O treino segue no mapa 2D.',
 
+  // Toasts over the view: a milestone of the log, after its generation
+  'toast': 'Ger. {n}: {text}',
+
   // Steering, in the network view and in the telemetry
   'steer.straight': 'reto',
   'steer.right': '{n}% dir.',
@@ -265,6 +269,7 @@ export const en: Record<TextKey, string> = {
   'stat.record': 'Record',
   'stat.noLap': 'no lap',
   'stat.runningValue': '{n} of {total}',
+  'spark.aria': 'Record over the generations: go to the full chart',
   'lang.aria': 'Language',
   'lang.pt': 'Portuguese',
   'lang.en': 'English',
@@ -405,6 +410,9 @@ export const en: Record<TextKey, string> = {
   'log.track': 'New circuit: {name}.',
   'log.trackLearned': 'New circuit: {name}. The drivers take what they learned on the last one with them.',
   'log.glLost': 'The 3D view stopped (the graphics card released the WebGL context). Training goes on in the 2D map.',
+
+  // Toasts over the view: a milestone of the log, after its generation
+  'toast': 'Gen. {n}: {text}',
 
   // Steering, in the network view and in the telemetry
   'steer.straight': 'straight',

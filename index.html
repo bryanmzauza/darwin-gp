@@ -24,6 +24,8 @@
             <div><dt data-i18n="stat.lap">Melhor volta</dt><dd id="stat-lap" data-i18n="stat.noLap">sem volta</dd></div>
             <div><dt data-i18n="stat.record">Recorde</dt><dd id="stat-record">0 pts</dd></div>
           </dl>
+          <!-- The record of every generation in one line; a click scrolls to the full chart. -->
+          <button type="button" class="spark" id="spark" data-i18n-aria="spark.aria"><canvas id="sparkline"></canvas></button>
           <div class="segmented compact" id="lang" role="group" aria-label="Idioma" data-i18n-aria="lang.aria">
             <button type="button" data-lang="pt" aria-pressed="true" title="Português" data-i18n-title="lang.pt">PT</button>
             <button type="button" data-lang="en" aria-pressed="false" title="Inglês" data-i18n-title="lang.en">EN</button>
@@ -40,6 +42,7 @@
               <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera" data-i18n-aria="view.camera"></div>
               <div class="view-notes" id="view-notes">
                 <button type="button" class="follow-badge" id="follow-badge" aria-keyshortcuts="Escape" hidden></button>
+                <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
               </div>
             </div>
           </div>
@@ -104,7 +107,7 @@
           <p class="hint keys-hint" id="keys-hint" data-i18n="controls.keys">Teclado: 1–5 câmera · espaço pausa · F tela cheia · Esc volta ao líder</p>
         </section>
 
-        <section>
+        <section id="history-section">
           <h2 data-i18n="history.heading">Evolução por geração</h2>
           <canvas id="history" class="panel-canvas"></canvas>
         </section>

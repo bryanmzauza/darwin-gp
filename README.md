@@ -41,7 +41,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
 
 ## O que aparece na tela
 
-- **Cabeçalho**, no alto: geração, carros na pista, melhor volta, recorde e o seletor de idioma **PT/EN**, que troca a página inteira na hora, sem reiniciar o treino.
+- **Cabeçalho**, no alto: geração, carros na pista, melhor volta, recorde, um mini-gráfico do recorde ao longo de todas as gerações (um clique nele leva ao gráfico completo) e o seletor de idioma **PT/EN**, que troca a página inteira na hora, sem reiniciar o treino.
 - **Rede do carro em foco**, à esquerda. Os 25 sensores agrupados pelo que são (visão, posição, corpo, mapa, carro), os 12 neurônios e as duas saídas, com o que elas estão pedindo ao carro naquele instante ("21% dir.", "268 km/h"). Cada ligação aparece com o sinal que está carregando agora (peso × ativação): azul excita o neurônio seguinte, laranja inibe, e as que não estão fazendo nada somem.
 - **Vista 3D**, no centro, com quatro câmeras (perseguição, TV, onboard e aérea) e o mapa 2D.
 - **Telemetria do carro em foco**, embaixo, agrupada como na tela de um engenheiro de pista:
@@ -54,6 +54,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
   - a altimetria da volta, com as zonas de DRS e a posição do carro.
 - **Circuito**, à direita: a escolha do circuito (com bandeira e extensão; as pistas sorteadas ficam em outro grupo) e um cartão com país, extensão, curvas, desnível, sentido, zonas de DRS e a melhor volta dos pilotos comparada com a pole de referência.
 - **Evolução por geração**, **classificação** (com as cores da pintura de cada carro; cada linha é clicável), **pontos do carro em foco** e **diário de bordo** com os marcos do treino.
+- **Avisos** no alto da vista: cada marco do diário (metade da volta, primeira volta, corrida completa, nova melhor volta) aparece também ali por 4 segundos, até três de cada vez, para ser visto sem descer até o diário.
 - **O carro em foco** é o líder, até um clique numa linha da classificação. A partir daí a câmera, o marcador e os sensores na vista, os mapas, a rede, a telemetria e os pontos passam a ser daquele carro, e um selo no alto da vista diz qual é. A câmera fica nele mesmo que ele saia da pista. O selo, a tecla Esc ou um novo clique na mesma linha voltam ao líder. Seguir acaba no fim da geração, e também ao trocar de circuito, de algoritmo ou de população, ou ao recomeçar.
 - **Atalhos de teclado**: 1 a 5 escolhem a câmera, na ordem dos botões; espaço pausa e continua; F põe a vista em tela cheia e tira dela; Esc volta ao líder. Nenhum atalho age enquanto se digita num campo, e o espaço num botão focado continua apertando o botão.
 
