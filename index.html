@@ -35,17 +35,24 @@
             <canvas id="track3d" aria-label="Vista 3D do circuito com os carros da geração atual" data-i18n-aria="view.aria3d"></canvas>
             <canvas id="track" aria-label="Mapa do circuito com os carros da geração atual" data-i18n-aria="view.ariaMap" hidden></canvas>
             <canvas id="minimap" aria-label="Mapa da volta inteira" data-i18n-aria="view.ariaMinimap"></canvas>
-            <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera" data-i18n-aria="view.camera"></div>
+            <!-- Camera buttons at the top right; notes about the view at the top left, or under the buttons when both do not fit side by side. -->
+            <div class="view-bar">
+              <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera" data-i18n-aria="view.camera"></div>
+              <div class="view-notes" id="view-notes">
+                <button type="button" class="follow-badge" id="follow-badge" hidden></button>
+              </div>
+            </div>
           </div>
-          <section class="brain" aria-label="Rede neural do líder: o que cada sensor está dizendo e o que ela decide" data-i18n-aria="brain.aria">
+          <!-- No data-i18n on the names of the network and the telemetry, nor on the points heading: they name the car in focus, and main.ts writes them. -->
+          <section class="brain" id="brain" aria-label="Rede neural do líder: o que cada sensor está dizendo e o que ela decide">
             <canvas id="network"></canvas>
           </section>
         </div>
 
         <section
           class="dash"
+          id="dash"
           aria-label="Telemetria do líder: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria"
-          data-i18n-aria="dash.aria"
         >
           <canvas id="telemetry"></canvas>
         </section>
@@ -106,7 +113,7 @@
         </section>
 
         <section>
-          <h2 data-i18n="score.heading">Pontos do líder</h2>
+          <h2 id="score-heading">Pontos do líder</h2>
           <dl class="score" id="score"></dl>
         </section>
 

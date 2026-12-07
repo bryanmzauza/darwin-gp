@@ -34,9 +34,9 @@ function inputGroups(cfg: SimConfig, inputs: number): Group[] {
 }
 
 /**
- * Live picture of the leader's network. Each link is drawn with the signal it is carrying
- * right now (weight × activation): blue pushes the next neuron up, orange pushes it down,
- * and links that are doing nothing at this instant fade out. The inputs are grouped by what
+ * Live picture of the network of the car in focus. Each link is drawn with the signal it is
+ * carrying right now (weight × activation): blue pushes the next neuron up, orange pushes it
+ * down, and links that are doing nothing at this instant fade out. The inputs are grouped by what
  * kind of sense they are, and the outputs show what they ask of the car.
  */
 export class NetworkView {
@@ -124,7 +124,8 @@ export class NetworkView {
     this.bucket = new Int8Array(shape.inputs * shape.hidden + shape.hidden * shape.outputs);
   }
 
-  draw(car: Car, shape: NetShape): void {
+  /** `followed`: the car was picked in the timing tower, so the heading must not call it the leader. */
+  draw(car: Car, shape: NetShape, followed: boolean): void {
     const { ctx, width, height } = prepare(this.canvas);
     const s = this.shape;
     if (width !== this.width || height !== this.height || !s || s.inputs !== shape.inputs || s.hidden !== shape.hidden || s.outputs !== shape.outputs) {
@@ -139,7 +140,7 @@ export class NetworkView {
     ctx.textAlign = 'left';
     ctx.font = `600 11px ${FONT}`;
     ctx.fillStyle = colors.dim;
-    ctx.fillText(t('net.title'), pad, 22);
+    ctx.fillText(t(followed ? 'net.titleFollowed' : 'net.title'), pad, 22);
     const name = t('net.car', { n: car.id + 1 });
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'right';

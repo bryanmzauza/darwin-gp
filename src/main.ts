@@ -1,11 +1,12 @@
 import { defaultConfig } from './core/config';
-import { isOut, scoreCar } from './core/simulation';
+import { isOut, scoreCar, type Car } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
 import { algorithms, type AlgorithmId } from './evolution';
 import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { CircuitPanel } from './ui/circuitPanel';
+import { resolveFocus, type Followed } from './ui/focus';
 import { Renderer3D, type Camera3D } from './ui/gl/renderer3d';
 import { applyDom, getLang, initLang, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
 import { Minimap } from './ui/minimap';
@@ -286,6 +287,56 @@ canvas3d.addEventListener('webglcontextlost', () => {
   log('log.glLost');
 });
 
+// ---------- The car in focus: the leader, or a car picked in the timing tower ----------
+
+/** The car picked in the timing tower; it is dropped when its generation ends. */
+let followed: Followed | null = null;
+const followBadge = $<HTMLButtonElement>('follow-badge');
+const scoreHeading = $<HTMLHeadingElement>('score-heading');
+const brainPanel = $('brain');
+const dashPanel = $('dash');
+
+/** Follows a car of the generation on track; null goes back to the leader. */
+function follow(carId: number | null): void {
+  followed = carId === null ? null : { episode: trainer.episode, carId };
+  // The traces on screen belong to the car that had the focus. The camera cuts to the new car
+  // instead of sweeping across the circuit to it.
+  telemetry.clear();
+  renderer3d?.resetCamera();
+  showFocus();
+  refreshReadouts();
+}
+
+/** Id of the followed car, or -1 while the focus is on the leader. */
+function followedId(): number {
+  return followed && followed.episode === trainer.episode ? followed.carId : -1;
+}
+
+/**
+ * The car the view and the panels show. A new generation, circuit, algorithm or population
+ * starts a new episode, and a followed car does not outlive its own: back to the leader then.
+ */
+function focusCar(): Car {
+  if (followed && followed.episode !== trainer.episode) follow(null);
+  return resolveFocus(trainer.episode, followed);
+}
+
+/**
+ * The texts that name the car in focus: the badge, the points heading, and the accessible names
+ * of the network and the telemetry. They carry the car's number, so `applyDom` cannot fill them.
+ */
+function showFocus(): void {
+  const n = followed ? followed.carId + 1 : 0;
+  followBadge.hidden = !followed;
+  followBadge.textContent = followed ? t('follow.badge', { n }) : '';
+  scoreHeading.textContent = t(followed ? 'score.headingFollowed' : 'score.heading', { n });
+  brainPanel.setAttribute('aria-label', t(followed ? 'brain.ariaFollowed' : 'brain.aria', { n }));
+  dashPanel.setAttribute('aria-label', t(followed ? 'dash.ariaFollowed' : 'dash.aria', { n }));
+}
+
+followBadge.addEventListener('click', () => follow(null));
+showFocus();
+
 // ---------- Read-outs ----------
 
 const statGeneration = $('stat-generation');
@@ -298,15 +349,24 @@ const scoreBox = $<HTMLDListElement>('score');
 const TOWER_ROWS = 6;
 const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
   const item = document.createElement('li');
+  // A row is a button: it follows the car shown in it, or goes back to the leader when that car
+  // is the one followed already.
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'tower-row';
+  button.setAttribute('aria-pressed', 'false');
   const cells = ['pos', 'livery', 'car', 'state', 'gap'].map((name) => {
     const cell = document.createElement('span');
     cell.className = name;
-    item.append(cell);
+    button.append(cell);
     return cell;
   });
   cells[0].textContent = String(row + 1);
+  item.append(button);
   tower.append(item);
-  return { item, livery: cells[1], car: cells[2], state: cells[3], gap: cells[4], id: -1 };
+  const entry = { item, button, livery: cells[1], car: cells[2], state: cells[3], gap: cells[4], id: -1 };
+  button.addEventListener('click', () => follow(entry.id === followedId() ? null : entry.id));
+  return entry;
 });
 
 const scoreTerms: TextKey[] = ['score.progress', 'score.pace', 'score.penalty', 'score.total'];
@@ -325,6 +385,8 @@ const scoreCells = scoreTerms.map((key, i) => {
 applyDom(scoreBox);
 
 function refreshReadouts(): void {
+  const focus = focusCar();
+  const picked = followedId();
   const { episode } = trainer;
   const leader = episode.leader();
 
@@ -345,6 +407,8 @@ function refreshReadouts(): void {
     if (!car) return;
     const distance = Math.max(0, car.progress);
     row.item.classList.toggle('leader', car === leader);
+    row.item.classList.toggle('followed', car.id === picked);
+    row.button.setAttribute('aria-pressed', String(car.id === picked));
     row.item.classList.toggle('out', out(car) === 1);
     if (row.id !== car.id) {
       row.id = car.id;
@@ -358,7 +422,7 @@ function refreshReadouts(): void {
     else row.gap.textContent = `−${Math.max(0, ranked[0].progress - car.progress).toFixed(0)} m`;
   });
 
-  const score = scoreCar(leader, trainer.track, cfg);
+  const score = scoreCar(focus, trainer.track, cfg);
   scoreCells[0].textContent = `+${decimal(score.progress, 1)}`;
   scoreCells[1].textContent = `+${decimal(score.pace, 1)}`;
   scoreCells[2].textContent = score.penalty > 0 ? `−${score.penalty.toFixed(0)}` : '0';
@@ -390,29 +454,29 @@ function frame(): void {
       const record = trainer.step();
       simulated++;
       if (record) onGeneration(record);
-      else telemetry.push(trainer.episode.leader());
+      else telemetry.push(focusCar());
       if (performance.now() - started > FRAME_BUDGET_MS) break;
     }
   }
 
-  const leader = trainer.episode.leader();
+  const focus = focusCar();
   try {
     if (view === 'map') {
-      renderer.draw(trainer.episode, cfg, simulated);
+      renderer.draw(trainer.episode, cfg, simulated, focus);
     } else {
-      renderer3d?.draw(trainer.episode, cfg, simulated, view);
-      if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, leader);
+      renderer3d?.draw(trainer.episode, cfg, simulated, view, focus);
+      if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, focus);
     }
   } catch (error) {
     report('view', error);
   }
   try {
-    telemetry.draw(trainer.track, leader);
+    telemetry.draw(trainer.track, focus);
   } catch (error) {
     report('telemetry', error);
   }
   try {
-    networkView.draw(leader, trainer.episode.shape);
+    networkView.draw(focus, trainer.episode.shape, followed !== null);
   } catch (error) {
     report('network', error);
   }
@@ -441,6 +505,7 @@ onLangChange(() => {
   applyDom(document);
   refreshLangButtons();
   refreshAlgorithms();
+  showFocus();
   for (const { speed, button } of speedButtons) button.textContent = speedLabel(speed);
   for (const button of viewBox.querySelectorAll('button')) {
     const option = views.find((v) => v.id === button.dataset.id);

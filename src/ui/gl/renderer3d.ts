@@ -91,7 +91,7 @@ function wheelAngle(car: Car, p: VehicleParams): number {
   return (car.steer * p.maxSteer) / (1 + ratio * ratio);
 }
 
-const LEADER_MARK: readonly [number, number, number] = [0.45, 0.27, 0.92];
+const FOCUS_MARK: readonly [number, number, number] = [0.45, 0.27, 0.92];
 const RAY_COLOR: readonly [number, number, number, number] = [0.72, 0.6, 1, 0.9];
 
 function normalized(v: readonly [number, number, number]): Vec3 {
@@ -123,11 +123,11 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string): 
   return program;
 }
 
-/** A small purple diamond that floats over the leader. */
+/** A small purple diamond that floats over the car in focus. */
 function buildMarker(): MeshBuilder {
   const m = new MeshBuilder();
   m.material = Material.Light;
-  const color = [LEADER_MARK[0], LEADER_MARK[1], LEADER_MARK[2], Paint.Fixed] as const;
+  const color = [FOCUS_MARK[0], FOCUS_MARK[1], FOCUS_MARK[2], Paint.Fixed] as const;
   const s = 0.13;
   const ring: Point[] = [[s, 0.3, 0], [0, 0.3, s], [-s, 0.3, 0], [0, 0.3, -s]];
   const triangle = (a: Point, b: Point, c: Point) => {
@@ -240,10 +240,10 @@ interface CameraShot {
  * Each frame has two passes. The shadow pass renders depth from the sun into a 2048² map that
  * covers a square around what the camera is looking at (each camera sets its size, or switches
  * shadows off). The main pass draws the scenery (one static mesh per track), the contact
- * shadows, every car as instanced draws (bodies, then wheels), the leader's marker and sensor
- * rays, and finally the sky behind it all. Cars outside the view (or outside the shadow square)
- * are culled on the CPU before their instances are uploaded, and each car is drawn at the level
- * of detail its size on screen calls for.
+ * shadows, every car as instanced draws (bodies, then wheels), the marker and sensor rays of the
+ * car in focus, and finally the sky behind it all. Cars outside the view (or outside the shadow
+ * square) are culled on the CPU before their instances are uploaded, and each car is drawn at the
+ * level of detail its size on screen calls for.
  */
 export class Renderer3D {
   private readonly gl: WebGL2RenderingContext;
@@ -423,7 +423,8 @@ export class Renderer3D {
     this.tvSpot = -1;
   }
 
-  draw(episode: Episode, cfg: SimConfig, steps: number, mode: Camera3D): void {
+  /** `focus` is the car the camera follows and marks: the leader, or a car picked in the timing tower. */
+  draw(episode: Episode, cfg: SimConfig, steps: number, mode: Camera3D, focus: Car): void {
     const { gl, scene, track } = this;
     if (!scene || !track) return;
 
@@ -440,17 +441,16 @@ export class Renderer3D {
     this.lastTime = now;
     this.clock += elapsed;
 
-    const leader = episode.leader();
-    const shot = this.placeCamera(leader, mode, steps * cfg.dt, elapsed);
+    const shot = this.placeCamera(focus, mode, steps * cfg.dt, elapsed);
     perspective(this.projection, shot.fov, width / height, shot.near, shot.far);
     lookAt(this.view, this.eye, this.target, shot.up);
     multiply(this.viewProjection, this.projection, this.view);
 
-    // Cars do not collide, so other cars can sit right on top of the leader. Keep the ones that
-    // would fill the lens out of the shot: around the leader on board, and between the camera
-    // and the leader in the chase view.
+    // Cars do not collide, so other cars can sit right on top of the car in focus. Keep the ones
+    // that would fill the lens out of the shot: around it on board, and between the camera and it
+    // in the chase view.
     const clearance = mode === 'onboard' ? 6 : mode === 'chase' ? 2.6 : 0;
-    this.prepareCars(episode.cars, leader, clearance, height / (2 * Math.tan(shot.fov / 2)), cfg.car);
+    this.prepareCars(episode.cars, focus, clearance, height / (2 * Math.tan(shot.fov / 2)), cfg.car);
     if (shot.shadowRadius > 0) this.shadowPass(episode.cars, shot.shadowRadius);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -483,9 +483,9 @@ export class Renderer3D {
     gl.useProgram(this.wheelProgram);
     for (const set of this.main) set.drawWheels();
 
-    if (!isOut(leader)) {
-      if (mode !== 'onboard') this.drawMarker(leader, shot);
-      this.drawRays(leader, cfg);
+    if (!isOut(focus)) {
+      if (mode !== 'onboard') this.drawMarker(focus, shot);
+      this.drawRays(focus, cfg);
     }
     // Sky last, at the far plane: only the pixels nothing else covered pay for it.
     this.drawSky(shot, width / height);
@@ -493,7 +493,7 @@ export class Renderer3D {
   }
 
   /** Pose and state of every car (and of each of its wheels) for this frame. */
-  private prepareCars(cars: readonly Car[], leader: Car, clearance: number, pixelsPerMetre: number, params: VehicleParams): void {
+  private prepareCars(cars: readonly Car[], focus: Car, clearance: number, pixelsPerMetre: number, params: VehicleParams): void {
     const n = cars.length;
     if (this.carStates.length < n * 4) {
       this.carModels = new Float32Array(n * 16);
@@ -506,14 +506,14 @@ export class Renderer3D {
       for (const set of [...this.main, ...this.shadow]) set.reserve(n);
     }
     // The whole field starts on the same spot, and identical cars drawn on top of each other
-    // flicker between their liveries. Draw one per spot: the leader's, if it is there.
+    // flicker between their liveries. Draw one per spot: the focused car's, if it is there.
     let shown = 0;
-    const first = cars.indexOf(leader);
+    const first = cars.indexOf(focus);
     for (let k = -1; k < n; k++) {
       const i = k < 0 ? first : k;
       if (k >= 0 && i === first) continue;
       const car = cars[i];
-      let stacked = car !== leader && this.inTheWay(car, leader, clearance) ? 1 : 0;
+      let stacked = car !== focus && this.inTheWay(car, focus, clearance) ? 1 : 0;
       for (let j = 0; j < shown && !stacked; j++) {
         const other = cars[this.shown[j]];
         if (Math.abs(other.x - car.x) < 0.6 && Math.abs(other.y - car.y) < 0.6 && Math.abs(other.heading - car.heading) < 0.1) {
@@ -557,13 +557,13 @@ export class Renderer3D {
     }
   }
 
-  /** Whether a car is within `clearance` of the line from the camera to the leader (on the map). */
-  private inTheWay(car: Car, leader: Car, clearance: number): boolean {
+  /** Whether a car is within `clearance` of the line from the camera to the car in focus (on the map). */
+  private inTheWay(car: Car, focus: Car, clearance: number): boolean {
     if (clearance <= 0) return false;
     const ex = this.eye[0];
     const ez = this.eye[2];
-    const dx = leader.x - ex;
-    const dz = leader.y - ez;
+    const dx = focus.x - ex;
+    const dz = focus.y - ez;
     const length2 = dx * dx + dz * dz;
     const t = length2 > 1 ? Math.max(0, Math.min(1, ((car.x - ex) * dx + (car.y - ez) * dz) / length2)) : 1;
     return Math.hypot(car.x - (ex + dx * t), car.y - (ez + dz * t)) < clearance;
@@ -703,10 +703,10 @@ export class Renderer3D {
     gl.depthFunc(gl.LESS);
   }
 
-  /** A small diamond over the leader, turning slowly; it grows with distance so it stays visible. */
-  private drawMarker(leader: Car, shot: CameraShot): void {
+  /** A small diamond over the car in focus, turning slowly; it grows with distance so it stays visible. */
+  private drawMarker(focus: Car, shot: CameraShot): void {
     const { gl } = this;
-    carMatrix(this.model, leader.x, leader.y, leader.z, leader.heading, leader.pitch, leader.roll);
+    carMatrix(this.model, focus.x, focus.y, focus.z, focus.heading, focus.pitch, focus.roll);
     const p = transformPoint(this.model, 0.25, 1.32 + Math.sin(this.clock * 2.4) * 0.04, 0, this.scratch);
     const distance = Math.hypot(p[0] - this.eye[0], p[1] - this.eye[1], p[2] - this.eye[2]);
     const scale = Math.max(1, (distance * Math.tan(shot.fov / 2)) / 12);
@@ -721,7 +721,7 @@ export class Renderer3D {
     gl.drawElementsInstanced(gl.TRIANGLES, this.marker.count, gl.UNSIGNED_INT, 0, 1);
   }
 
-  /** The leader's distance sensors, drawn as thin lines at sidepod height. */
+  /** The distance sensors of the car in focus, drawn as thin lines at sidepod height. */
   private drawRays(car: Car, cfg: SimConfig): void {
     const { gl } = this;
     const count = Math.min(cfg.rayAngles.length, 64);
@@ -750,11 +750,11 @@ export class Renderer3D {
    * Places the camera for this frame. `simDt` is the simulated time that passed (so camera lag is
    * the same at any simulation speed); `elapsed` is wall-clock time (for the slow aerial orbit).
    */
-  private placeCamera(leader: Car, mode: Camera3D, simDt: number, elapsed: number): CameraShot {
+  private placeCamera(subject: Car, mode: Camera3D, simDt: number, elapsed: number): CameraShot {
     const scene = this.scene!;
-    const fx = Math.cos(leader.heading);
-    const fz = Math.sin(leader.heading);
-    const car: Vec3 = [leader.x, leader.z, leader.y];
+    const fx = Math.cos(subject.heading);
+    const fz = Math.sin(subject.heading);
+    const car: Vec3 = [subject.x, subject.z, subject.y];
     let up: Vec3 = [0, 1, 0];
     let eye: Vec3;
     let target: Vec3;
@@ -771,8 +771,8 @@ export class Renderer3D {
     if (mode === 'chase') {
       // Low and close behind, like a broadcast chase shot. The camera swings round a corner a
       // beat after the car does, so the car slides across the frame instead of sitting still.
-      if (!this.settled) this.chaseHeading = leader.heading;
-      this.chaseHeading += wrapAngle(leader.heading - this.chaseHeading) * (1 - Math.exp(-simDt * 5));
+      if (!this.settled) this.chaseHeading = subject.heading;
+      this.chaseHeading += wrapAngle(subject.heading - this.chaseHeading) * (1 - Math.exp(-simDt * 5));
       const hx = Math.cos(this.chaseHeading);
       const hz = Math.sin(this.chaseHeading);
       eye = [car[0] - hx * 6.4, car[1] + 1.45, car[2] - hz * 6.4];
@@ -780,7 +780,7 @@ export class Renderer3D {
       focus = [car[0] + fx * 20, car[1], car[2] + fz * 20];
     } else if (mode === 'onboard') {
       // Bolted to the airbox: moves with every pitch and roll of the car, the halo in frame.
-      carMatrix(this.model, leader.x, leader.y, leader.z, leader.heading, leader.pitch, leader.roll);
+      carMatrix(this.model, subject.x, subject.y, subject.z, subject.heading, subject.pitch, subject.roll);
       eye = transformPoint(this.model, ONBOARD_EYE[0], ONBOARD_EYE[1], ONBOARD_EYE[2], [0, 0, 0]);
       target = transformPoint(this.model, ONBOARD_EYE[0] + 20, ONBOARD_EYE[1] - 1.7, 0, [0, 0, 0]);
       up = [this.model[4], this.model[5], this.model[6]];
@@ -817,7 +817,7 @@ export class Renderer3D {
       }
       eye = this.tvSpot >= 0 ? post(this.tvSpot) : [car[0] + 30, car[1] + 12, car[2] + 30];
       // Aim a little ahead of the car, as a camera operator leads a moving subject.
-      const lead = Math.min(leader.speed * 0.12, 3);
+      const lead = Math.min(subject.speed * 0.12, 3);
       target = [car[0] + fx * lead, car[1] + 0.6, car[2] + fz * lead];
       const d = Math.hypot(eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]);
       fov = Math.max(deg(2.5), Math.min(deg(42), 2 * Math.atan(4.6 / d)));

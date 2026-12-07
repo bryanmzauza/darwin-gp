@@ -19,7 +19,7 @@
 
   --font: 'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif;
 
-  /* The leader's network beside the 3D view, the telemetry screen under both. */
+  /* The network of the car in focus beside the 3D view, the telemetry screen under both. */
   --brain: clamp(262px, 20vw, 310px);
   --dash: clamp(240px, 28vh, 296px);
 }
@@ -142,10 +142,46 @@ body {
   display: none;
 }
 
-.track-tools {
+/*
+ * Over the view, along its top edge: the camera buttons on the right, notes on the left (the car
+ * being followed). Reversed and wrapping, so when both do not fit side by side the notes drop
+ * under the buttons instead of covering them. The strip itself lets clicks through to the view.
+ */
+.view-bar {
   position: absolute;
   top: 12px;
   right: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.track-tools,
+.view-notes > * {
+  pointer-events: auto;
+}
+
+/* The free space goes to its right-hand margin, which keeps it on the left in either case. */
+.view-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+/* Purple, like the marker over the car in focus. */
+.follow-badge {
+  max-width: 100%;
+  padding: 6px 10px;
+  border-left: 4px solid var(--purple);
+  text-align: left;
+  box-shadow: 0 1px 4px rgba(27, 31, 36, 0.3);
 }
 
 /* Three classes: it has to win over .segmented.compact below. */
@@ -509,20 +545,40 @@ button[aria-pressed='true'] {
   margin-top: 14px;
 }
 
-/* Timing tower */
+/* Timing tower: widened by the rows' side padding, so their text stays in line with the heading. */
 .tower {
   list-style: none;
-  margin: 0;
+  margin: 0 -6px;
   padding: 0;
 }
 
 .tower li {
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Each row is a button that follows its car: the look of a table row, not of a button. */
+.tower-row {
   display: grid;
   grid-template-columns: 18px 9px 44px 1fr auto;
   gap: 8px;
   align-items: baseline;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--rule);
+  width: 100%;
+  padding: 3px 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.tower-row:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The followed car: a purple bar and tint, beside the leader's purple number. */
+.tower li.followed .tower-row {
+  background: rgba(109, 63, 224, 0.12);
+  box-shadow: inset 4px 0 0 var(--purple);
+  color: inherit;
 }
 
 .tower li[hidden] {

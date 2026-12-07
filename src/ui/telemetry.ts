@@ -72,10 +72,10 @@ function place(b: Box, x: number, y: number, w: number, h: number): void {
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 /**
- * The leading car's telemetry, grouped the way a race engineer's screen is: the driver's inputs
- * over the last seconds, engine and gearbox, aero, energy (ERS and fuel), the four tyres and the
- * brakes on a plan view of the car, the g-g circle, and the lap's elevation profile with the DRS
- * zones and the car's position.
+ * The telemetry of the car in focus, grouped the way a race engineer's screen is: the driver's
+ * inputs over the last seconds, engine and gearbox, aero, energy (ERS and fuel), the four tyres
+ * and the brakes on a plan view of the car, the g-g circle, and the lap's elevation profile with
+ * the DRS zones and the car's position.
  *
  * Everything sampled per physics step lives in preallocated rings, and every colour is picked
  * from tables built once, so drawing at "Máxima" speed allocates almost nothing per frame.
@@ -139,7 +139,7 @@ export class Telemetry {
     this.count = 0;
   }
 
-  /** Records one control step of the leader. Called once per physics step, so it only copies numbers. */
+  /** Records one control step of the car in focus. Called once per physics step, so it only copies numbers. */
   push(car: Car): void {
     const i = this.head;
     this.speed[i] = car.speed;
@@ -715,7 +715,7 @@ export class Telemetry {
     ctx.fillText(longLabel, b.x + b.w - 10 - longWidth - 4, footY);
   }
 
-  /** Elevation along the whole lap, the DRS zones, and where the leader is now. */
+  /** Elevation along the whole lap, the DRS zones, and where the car in focus is now. */
   private drawProfile(ctx: CanvasRenderingContext2D, b: Box, track: Track, car: Car): void {
     const slope = Math.tan(car.pitch) * 100;
     const slopeText = Math.abs(slope) < 0.8 ? t('tele.flat') : t(slope > 0 ? 'tele.uphill' : 'tele.downhill', { n: Math.abs(slope).toFixed(0) });

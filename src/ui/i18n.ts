@@ -41,6 +41,11 @@ export const pt = {
   'view.map': 'Mapa',
   'brain.aria': 'Rede neural do líder: o que cada sensor está dizendo e o que ela decide',
   'dash.aria': 'Telemetria do líder: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
+  'brain.ariaFollowed': 'Rede neural do nº {n}: o que cada sensor está dizendo e o que ela decide',
+  'dash.ariaFollowed': 'Telemetria do nº {n}: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
+
+  // Following a car picked in the timing tower
+  'follow.badge': 'Seguindo o nº {n} · Voltar ao líder (Esc)',
 
   // Circuit chooser and card
   'circuit.heading': 'Circuito',
@@ -138,6 +143,7 @@ export const pt = {
   'status.finished': 'completou',
   'status.timeout': 'sem tempo',
   'score.heading': 'Pontos do líder',
+  'score.headingFollowed': 'Pontos do nº {n}',
   'score.progress': 'Distância percorrida',
   'score.pace': 'Ritmo nas voltas completas',
   'score.penalty': 'Saída, rodada ou parada',
@@ -163,6 +169,7 @@ export const pt = {
 
   // Network view
   'net.title': 'REDE DO LÍDER',
+  'net.titleFollowed': 'REDE DO CARRO SEGUIDO',
   'net.car': 'carro nº {n}',
   'net.group.vision': 'VISÃO',
   'net.group.position': 'POSIÇÃO',
@@ -270,6 +277,11 @@ export const en: Record<TextKey, string> = {
   'view.map': 'Map',
   'brain.aria': "The leader's neural network: what each sensor is saying and what it decides",
   'dash.aria': "The leader's telemetry: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation",
+  'brain.ariaFollowed': 'The neural network of no. {n}: what each sensor is saying and what it decides',
+  'dash.ariaFollowed': 'The telemetry of no. {n}: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation',
+
+  // Following a car picked in the timing tower
+  'follow.badge': 'Following no. {n} · Back to the leader (Esc)',
 
   // Circuit chooser and card
   'circuit.heading': 'Circuit',
@@ -367,6 +379,7 @@ export const en: Record<TextKey, string> = {
   'status.finished': 'finished',
   'status.timeout': 'out of time',
   'score.heading': "Leader's points",
+  'score.headingFollowed': 'Points of no. {n}',
   'score.progress': 'Distance covered',
   'score.pace': 'Pace on full laps',
   'score.penalty': 'Off track, spin or stop',
@@ -392,6 +405,7 @@ export const en: Record<TextKey, string> = {
 
   // Network view
   'net.title': "LEADER'S NETWORK",
+  'net.titleFollowed': "FOLLOWED CAR'S NETWORK",
   'net.car': 'car no. {n}',
   'net.group.vision': 'VISION',
   'net.group.position': 'POSITION',

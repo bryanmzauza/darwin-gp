@@ -6,7 +6,7 @@ Carros de Fórmula 1 aprendendo a pilotar em circuitos reais, por seleção natu
 
 São doze circuitos reais no comprimento oficial, com o relevo tirado de modelos de elevação por satélite. O carro tem os números públicos de um F1 atual: 800 kg, 620 kW de motor a combustão mais 120 kW elétricos, oito marchas, downforce, DRS, bateria, quatro pneus que esquentam e se desgastam, freios que aquecem e combustível que acaba. Tudo isso entra na física, e a rede precisa aprender a lidar com isso usando só os sensores que um piloto teria.
 
-Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o que os carros já aprenderam, trocar de circuito e ver os pilotos levarem o conhecimento junto, e acompanhar em tempo real o que a rede do líder está decidindo e tudo o que o carro dele mede.
+Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o que os carros já aprenderam, trocar de circuito e ver os pilotos levarem o conhecimento junto, e acompanhar em tempo real o que a rede do líder, ou de um carro escolhido na classificação, está decidindo e tudo o que o carro mede.
 
 ## Rodando
 
@@ -42,9 +42,9 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
 ## O que aparece na tela
 
 - **Cabeçalho**, no alto: geração, carros na pista, melhor volta, recorde e o seletor de idioma **PT/EN**, que troca a página inteira na hora, sem reiniciar o treino.
-- **Rede do líder**, à esquerda. Os 25 sensores agrupados pelo que são (visão, posição, corpo, mapa, carro), os 12 neurônios e as duas saídas, com o que elas estão pedindo ao carro naquele instante ("21% dir.", "268 km/h"). Cada ligação aparece com o sinal que está carregando agora (peso × ativação): azul excita o neurônio seguinte, laranja inibe, e as que não estão fazendo nada somem.
+- **Rede do carro em foco**, à esquerda. Os 25 sensores agrupados pelo que são (visão, posição, corpo, mapa, carro), os 12 neurônios e as duas saídas, com o que elas estão pedindo ao carro naquele instante ("21% dir.", "268 km/h"). Cada ligação aparece com o sinal que está carregando agora (peso × ativação): azul excita o neurônio seguinte, laranja inibe, e as que não estão fazendo nada somem.
 - **Vista 3D**, no centro, com quatro câmeras (perseguição, TV, onboard e aérea) e o mapa 2D.
-- **Telemetria do líder**, embaixo, agrupada como na tela de um engenheiro de pista:
+- **Telemetria do carro em foco**, embaixo, agrupada como na tela de um engenheiro de pista:
   - pedais, volante e velocidade dos últimos 10 s, com uma faixa verde onde o DRS esteve aberto;
   - marcha, velocidade, rotação e luzes de troca;
   - DRS (fechado, pode abrir, aberto), downforce em kN e em múltiplos do peso, arrasto;
@@ -53,7 +53,8 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
   - o círculo de forças G;
   - a altimetria da volta, com as zonas de DRS e a posição do carro.
 - **Circuito**, à direita: a escolha do circuito (com bandeira e extensão; as pistas sorteadas ficam em outro grupo) e um cartão com país, extensão, curvas, desnível, sentido, zonas de DRS e a melhor volta dos pilotos comparada com a pole de referência.
-- **Evolução por geração**, **classificação** (com as cores da pintura de cada carro), **pontos do líder** e **diário de bordo** com os marcos do treino.
+- **Evolução por geração**, **classificação** (com as cores da pintura de cada carro; cada linha é clicável), **pontos do carro em foco** e **diário de bordo** com os marcos do treino.
+- **O carro em foco** é o líder, até um clique numa linha da classificação. A partir daí a câmera, o marcador e os sensores na vista, os mapas, a rede, a telemetria e os pontos passam a ser daquele carro, e um selo no alto da vista diz qual é. A câmera fica nele mesmo que ele saia da pista. O selo, a tecla Esc ou um novo clique na mesma linha voltam ao líder. Seguir acaba no fim da geração, e também ao trocar de circuito, de algoritmo ou de população, ou ao recomeçar.
 
 ![Telemetria do líder em Interlagos: quinta marcha a 223 km/h com o DRS aberto, MGU-K entregando 120 kW, ainda 1,1 g de aceleração, pneus entre 83 e 96 °C](docs/telemetria.png)
 
@@ -204,7 +205,7 @@ Escrita em **WebGL 2 puro, sem engine nem dependências**.
 
 Câmeras:
 - **Perseguição:** baixa e perto, como numa transmissão. A câmera atrasa um pouco em relação ao carro, que desliza no quadro nas curvas.
-- **TV:** câmeras fixas na beira da pista, com zoom no líder.
+- **TV:** câmeras fixas na beira da pista, com zoom no carro em foco.
 - **Onboard:** acima da tomada de ar, com o halo no quadro.
 - **Aérea:** o circuito inteiro, girando devagar.
 - **Mapa:** a vista 2D, com largada, sentido e zonas de DRS.

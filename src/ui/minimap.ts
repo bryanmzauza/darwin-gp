@@ -3,11 +3,11 @@ import type { Track } from '../core/track';
 import { colors, prepare } from './canvas';
 import { drawArrow, drawStartLine, drsRuns, type ToScreen } from './mapMarks';
 
-/** Whole-lap overview in a corner of the track view, with every car still racing. */
+/** Whole-lap overview in a corner of the track view, with every car still racing and the car in focus on top. */
 export class Minimap {
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
-  draw(track: Track, episode: Episode, leader: Car): void {
+  draw(track: Track, episode: Episode, focus: Car): void {
     const { ctx, width, height } = prepare(this.canvas);
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = 'rgba(244, 245, 240, 0.92)';
@@ -54,11 +54,11 @@ export class Minimap {
 
     ctx.fillStyle = colors.muted;
     for (const car of episode.cars) {
-      if (car === leader || car.status !== 'running') continue;
+      if (car === focus || car.status !== 'running') continue;
       ctx.fillRect(ox + car.x * scale - 1.5, oy + car.y * scale - 1.5, 3, 3);
     }
     ctx.beginPath();
-    ctx.arc(ox + leader.x * scale, oy + leader.y * scale, 4.5, 0, Math.PI * 2);
+    ctx.arc(ox + focus.x * scale, oy + focus.y * scale, 4.5, 0, Math.PI * 2);
     ctx.fillStyle = colors.purple;
     ctx.fill();
     ctx.lineWidth = 1.5;

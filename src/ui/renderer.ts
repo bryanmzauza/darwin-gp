@@ -49,7 +49,7 @@ function buildPaths(track: Track): TrackPaths {
   return { road, edges, kerbs, centre: closedPath(track.cx, track.cy), drs: drsPath(track) };
 }
 
-/** The flat map view: the circuit from above, with a camera that follows the leader or shows the whole lap. */
+/** The flat map view: the circuit from above, with a camera that follows the car in focus or shows the whole lap. */
 export class TrackRenderer {
   mode: CameraMode = 'follow';
   private track: Track | null = null;
@@ -69,14 +69,14 @@ export class TrackRenderer {
 
   /**
    * @param steps physics steps simulated since the last frame; the camera catches up faster
-   *              when the simulation is fast-forwarding, so the leader never leaves the picture.
+   *              when the simulation is fast-forwarding, so the car in focus never leaves the picture.
+   * @param focus the car drawn on top with its sensors: the leader, or a car picked in the timing tower.
    */
-  draw(episode: Episode, cfg: SimConfig, steps = 1): void {
+  draw(episode: Episode, cfg: SimConfig, steps: number, focus: Car): void {
     const track = this.track;
     const paths = this.paths;
     if (!track || !paths) return;
     const { ctx, width, height, dpr } = prepare(this.canvas);
-    const leader = episode.leader();
 
     // Camera target. The whole lap fits with a margin in pixels, so even a 7 km circuit keeps
     // clear of the edges and of the camera buttons.
@@ -86,9 +86,9 @@ export class TrackRenderer {
     let targetY = (track.minY + track.maxY) / 2;
     let targetScale = fit;
     if (this.mode === 'follow') {
-      const lookAhead = leader.speed * 0.5;
-      targetX = leader.x + Math.cos(leader.heading) * lookAhead;
-      targetY = leader.y + Math.sin(leader.heading) * lookAhead;
+      const lookAhead = focus.speed * 0.5;
+      targetX = focus.x + Math.cos(focus.heading) * lookAhead;
+      targetY = focus.y + Math.sin(focus.heading) * lookAhead;
       targetScale = Math.max(fit, Math.min(width, height) / 150);
     }
     if (!this.settled) {
@@ -189,7 +189,7 @@ export class TrackRenderer {
       }
     }
 
-    // Where cars went off, then the cars still racing, then the leader on top.
+    // Where cars went off, then the cars still racing, then the car in focus on top.
     for (const car of episode.cars) {
       if (car.status === 'crashed' || car.status === 'spun') this.drawWreck(ctx, car);
       else if (car.status === 'stalled') this.drawParked(ctx, car, cfg);
@@ -197,15 +197,15 @@ export class TrackRenderer {
     // Cars: to scale up close; from far away, dots that stay a few pixels across.
     const small = cfg.carLength * scale < 7;
     for (const car of episode.cars) {
-      if (car !== leader && !isOut(car)) {
+      if (car !== focus && !isOut(car)) {
         if (small) this.drawDot(ctx, car, 2.4 * px, 'rgba(244, 245, 240, 0.9)', null, px);
         else this.drawCar(ctx, car, cfg, 'rgba(244, 245, 240, 0.82)', null);
       }
     }
-    if (!isOut(leader)) {
-      this.drawRays(ctx, leader, cfg);
-      if (small) this.drawDot(ctx, leader, 4.5 * px, colors.purpleOnAsphalt, colors.paper, px);
-      else this.drawCar(ctx, leader, cfg, colors.purpleOnAsphalt, colors.paper);
+    if (!isOut(focus)) {
+      this.drawRays(ctx, focus, cfg);
+      if (small) this.drawDot(ctx, focus, 4.5 * px, colors.purpleOnAsphalt, colors.paper, px);
+      else this.drawCar(ctx, focus, cfg, colors.purpleOnAsphalt, colors.paper);
     }
 
     // Marks drawn in pixels over the map: start line, direction of the lap, DRS labels.
