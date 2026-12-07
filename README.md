@@ -13,7 +13,7 @@ Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o qu
 ```bash
 npm install
 npm run dev              # abre a simulação em http://localhost:5173
-npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática e de ouro
+npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática e da corrida de ouro
 npm run golden           # refaz a corrida de ouro e compara com a gravada, bit a bit
 npm run typecheck        # checagem de tipos
 npm run build            # versão estática em dist/
@@ -231,7 +231,7 @@ Nos circuitos reais, com a rede atual (25 sensores), 120 gerações e 10 seeds e
 npm run bench -- --track interlagos,spielberg,monza,spa,monaco --seeds 10 --generations 120 --workers 8
 ```
 
-Cada algoritmo treina do zero em 10 seeds, com 60 carros por geração e até 120 gerações. O treino de cada seed para na primeira corrida completa (duas voltas seguidas sem sair da pista). Foram 250 treinos em 349 s, num processador de desktop com 8 threads. O `bench` empacota o script com o Vite antes de rodar, porque assim a simulação fica bem mais rápida do que pelo `tsx`. Outras opções: `--algorithms es,genetic`, `--population`.
+Cada algoritmo treina do zero em 10 seeds, com 60 carros por geração e até 120 gerações. O treino de cada seed para na primeira corrida completa (duas voltas seguidas sem sair da pista). Foram 250 treinos em 349 s, em 8 threads de um processador de desktop. O `bench` empacota o script com o Vite antes de rodar, porque assim a simulação fica bem mais rápida do que pelo `tsx`. Outras opções: `--algorithms es,genetic`, `--population`.
 
 **Interlagos** (4309 m):
 
@@ -326,13 +326,13 @@ O núcleo não depende do navegador, então o mesmo código roda na página, nos
 
 ## Determinismo
 
-O mesmo `?seed=` reproduz o mesmo treino, e um piloto faz sempre a mesma corrida, até o último bit. Para isso, o simulador e os algoritmos não usam `Math.sin`, `Math.exp` nem as outras funções do motor de JavaScript que a especificação da linguagem deixa aproximadas: ela só pede que cheguem perto do valor exato, e cada motor arredonda do seu jeito. Uma diferença no último bit, repetida por milhares de passos de física, põe o carro em outro lugar. No lugar delas entram as de `src/core/fmath.ts`, montadas só com soma, subtração, multiplicação, divisão, raiz quadrada e operações exatas, como arredondar para inteiro: o padrão IEEE 754 fixa o resultado de cada uma até o último bit, e todo motor calcula igual.
+O mesmo `?seed=` reproduz o mesmo treino, e um piloto faz sempre a mesma corrida, até o último bit. Para isso, o simulador e os algoritmos não usam `Math.sin`, `Math.exp` nem as outras funções do motor de JavaScript que a especificação da linguagem deixa aproximadas: ela só pede que cheguem perto do valor exato, e cada motor pode arredondar do seu jeito. Uma diferença no último bit, repetida por milhares de passos de física, põe o carro em outro lugar. No lugar delas entram as de `src/core/fmath.ts`, montadas só com soma, subtração, multiplicação, divisão, raiz quadrada e operações exatas, como arredondar para inteiro: o padrão IEEE 754 fixa o resultado de cada uma até o último bit, e todo motor calcula igual.
 
 Dois testes seguram isso. `tests/guard.test.ts` lê o código de `src/core` e `src/evolution` e falha se uma dessas funções do motor, ou o operador `**`, aparecer ali, ou se esse código importar algo de fora dessas duas pastas. `tests/golden.test.ts` refaz uma corrida gravada, um piloto sozinho em Spielberg, e confere a posição do carro depois de cada passo, bit a bit, e também cada circuito construído; ao lado dele, `tests/golden-reference.test.ts` refaz as três voltas do piloto de referência em cada um dos doze circuitos e compara o estado final do carro, bit a bit.
 
 `BRAIN_VERSION`, em `src/core/version.ts`, diz em qual simulador um piloto foi treinado. Quando muda a física, os sensores, a rede, os circuitos, a regra da volta, `fmath.ts` ou até a ordem das contas no simulador, ela muda junto, no mesmo commit, e a corrida é gravada de novo com `npm run golden -- --write`, que se recusa a gravar uma corrida ou um circuito diferente com a mesma versão.
 
-O que foi comparado: no Node 20 e num navegador, os dois com o motor V8, a corrida de ouro, os doze circuitos e uma pista sorteada, três gerações de treino com cada um dos cinco algoritmos e as nove funções matemáticas que `fmath.ts` substitui deram exatamente os mesmos bits. SpiderMonkey e JavaScriptCore, os motores de outros navegadores, não foram comparados. O que deve levar o mesmo resultado até eles é o desenho (só operações que todo motor calcula igual, e o teste que barra as outras), mas isso ainda não foi medido.
+O que foi comparado: no Node 20 e num navegador, os dois com o motor V8, a corrida de ouro, os doze circuitos e uma pista sorteada deram exatamente os mesmos bits. O mesmo valeu para três gerações de treino com cada um dos cinco algoritmos e para as nove funções de `fmath.ts`. SpiderMonkey e JavaScriptCore, os motores de outros navegadores, não foram comparados. O que deve levar o mesmo resultado até eles é o desenho (só operações que todo motor calcula igual, e o teste que barra as outras), mas isso ainda não foi medido.
 
 ## Publicando a demo
 

@@ -52,8 +52,10 @@ const Q3 = TWO_PI_3 / 4;
 const INV_QUARTER_TURN = 2 / PI;
 /**
  * Q1 has 33 significant bits, so n × Q1 is exact while |n| ≤ 2^20, which holds up to here: about
- * 1.6 million radians. Past it the angle is first folded by the exact remainder of TWO_PI:
- * that double is not exactly 2π, so precision fades gradually (about 4e-10 at 1e7 radians), but the
+ * 1 647 099 radians, below which the reduction adds no error. Past it the angle is first folded by
+ * the exact remainder of TWO_PI, a double about 2.4e-16 short of 2π, and that shortfall comes back
+ * once for every turn folded away. So the error is a step, not a slope that starts at zero: about
+ * 6.4e-11 just past this bound, then growing with the angle, to about 3.9e-10 at 1e7 radians. The
  * result never leaves [−1, 1].
  */
 const EXACT_RANGE = 1048576 * Q1;
@@ -315,7 +317,10 @@ export function log(x: number): number {
   return e * LN2_HI + (e * LN2_LO + lm);
 }
 
-/** Math.pow's table of special cases, then exp(y ln x). */
+/**
+ * Math.pow's table of special cases, then exp(y ln x). Not exact even for a whole exponent:
+ * pow(2, 3) is 7.999999999999998. For a square or a cube, write the product (x * x * x).
+ */
 export function pow(x: number, y: number): number {
   if (y === 0) return 1; // even for a NaN base
   if (x !== x || y !== y) return NaN;

@@ -154,7 +154,8 @@ export function sameFixture(a: GoldenFixture, b: GoldenFixture): boolean {
 /** What `--write` may store: a changed race, circuit or reference lap only together with a new BRAIN_VERSION. */
 export function nextFixture(previous: GoldenFixture | null, measured: GoldenFixture): GoldenFixture {
   if (!previous) return measured;
-  // The description is the only thing that may change on its own; everything else is the race.
+  // Only the description may differ without a new version, and even then the stored one is kept:
+  // everything else is the race.
   if (sameFixture(previous, measured)) return previous;
   if (previous.brainVersion === measured.brainVersion) {
     throw new Error(`the race, a circuit or the reference laps changed but BRAIN_VERSION is still '${measured.brainVersion}': change it in src/core/version.ts, then record again`);
