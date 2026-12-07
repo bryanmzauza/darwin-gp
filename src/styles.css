@@ -745,6 +745,33 @@ button[aria-pressed='true'] {
 }
 
 /*
+ * ---------- Laptop widths: the record line must not cost the title a line ----------
+ * Beside the pit wall, the numbers do not wrap, so every pixel the record line takes comes out of
+ * the title. Here the gaps tighten and the canvas gives up width before the title does: it grows
+ * one pixel per pixel of window, from 36 px at 1280 px wide to its full 132 px at 1376 px, which
+ * holds the title near 400 px, where the tagline still fits in two lines with room for a
+ * three-digit generation. The width follows the window alone, so the line never jitters as the
+ * numbers change, and the sparkline is redrawn on resize to match it.
+ */
+@media (min-width: 1200px) and (max-width: 1499.98px) {
+  .masthead {
+    gap: 12px;
+  }
+
+  .readout {
+    gap: 14px;
+  }
+
+  .spark {
+    padding: 4px;
+  }
+
+  .spark canvas {
+    width: clamp(36px, calc(100vw - 1244px), 132px);
+  }
+}
+
+/*
  * ---------- Narrower screens: one column, read-outs under the stage ----------
  * Beside the 372 px pit wall, the telemetry row would get less than the width its tiles need
  * (about 840 px), so below 1200 px the stage takes the full width instead.
@@ -851,5 +878,14 @@ button[aria-pressed='true'] {
 
   .readout dd {
     font-size: 21px;
+  }
+
+  /*
+   * The numbers go two by two beside the record line, and phones lack the condensed typeface:
+   * with a wider fallback, two numbers need about 170 px. The canvas gives up width with the
+   * window so that the numbers keep about 180 px down to a 320 px screen.
+   */
+  .spark canvas {
+    width: clamp(64px, calc(100vw - 256px), 132px);
   }
 }
