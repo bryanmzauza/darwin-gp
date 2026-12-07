@@ -1,0 +1,21 @@
+/**
+ * Which simulator a stored driver was trained and timed in.
+ *
+ * A genome is only a list of weights: what it does depends on everything that turns them into a
+ * race. The same weights give another lap, or none, as soon as any of these changes:
+ *  - the physics: the car, its controls, the time step;
+ *  - the sensors: what the network is fed, and in which order;
+ *  - the network itself: its shape, its activation, how the weights are laid out;
+ *  - the circuits, a re-import included, and how a track is built from them;
+ *  - the lap rule: where the line is, what counts as a lap, when a car is out;
+ *  - src/core/fmath.ts, and the order of the operations anywhere in the simulator, since rewriting
+ *    an expression into an equivalent one changes the last bits, and the race with them.
+ *
+ * tests/golden.test.ts drives one stored driver and checks every step of its race, and every built
+ * circuit, bit for bit, so such a change makes it fail; one it happens to miss counts all the same.
+ * Either way, all in the same commit: change the code, change the version below, and run
+ * `npm run golden -- --write` to record the race again. The command refuses to record a different
+ * race under the same version, so the two never part: a driver saved with this version is a
+ * driver of exactly this simulator. Version 1 is everything before this file existed.
+ */
+export const BRAIN_VERSION = '2';

@@ -19,7 +19,9 @@
  *  7. Check corner radii, edges, slopes and relief, then write src/core/circuits/<id>.ts.
  *
  * The heights depend on the car (defaultConfig) and the reference driver, so a change to either
- * needs a re-import.
+ * needs a re-import. A re-import that changes a circuit changes every stored driver's race on it
+ * (tests/golden.test.ts says which circuit), so it goes in one commit with a new BRAIN_VERSION and
+ * the golden race recorded again (see src/core/version.ts).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
