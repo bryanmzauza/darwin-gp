@@ -55,6 +55,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
 - **Circuito**, à direita: a escolha do circuito (com bandeira e extensão; as pistas sorteadas ficam em outro grupo) e um cartão com país, extensão, curvas, desnível, sentido, zonas de DRS e a melhor volta dos pilotos comparada com a pole de referência.
 - **Evolução por geração**, **classificação** (com as cores da pintura de cada carro; cada linha é clicável), **pontos do carro em foco** e **diário de bordo** com os marcos do treino.
 - **O carro em foco** é o líder, até um clique numa linha da classificação. A partir daí a câmera, o marcador e os sensores na vista, os mapas, a rede, a telemetria e os pontos passam a ser daquele carro, e um selo no alto da vista diz qual é. A câmera fica nele mesmo que ele saia da pista. O selo, a tecla Esc ou um novo clique na mesma linha voltam ao líder. Seguir acaba no fim da geração, e também ao trocar de circuito, de algoritmo ou de população, ou ao recomeçar.
+- **Atalhos de teclado**: 1 a 5 escolhem a câmera, na ordem dos botões; espaço pausa e continua; F põe a vista em tela cheia e tira dela; Esc volta ao líder. Nenhum atalho age enquanto se digita num campo, e o espaço num botão focado continua apertando o botão.
 
 ![Telemetria do líder em Interlagos: quinta marcha a 223 km/h com o DRS aberto, MGU-K entregando 120 kW, ainda 1,1 g de aceleração, pneus entre 83 e 96 °C](docs/telemetria.png)
 

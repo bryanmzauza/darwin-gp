@@ -122,7 +122,11 @@ export const pt = {
   'controls.speed': 'Velocidade da simulação',
   'controls.pause': 'Pausar',
   'controls.resume': 'Continuar',
+  'controls.pauseTitle': 'Pausar (espaço)',
+  'controls.resumeTitle': 'Continuar (espaço)',
   'controls.reset': 'Recomeçar do zero',
+  'controls.keys': 'Teclado: 1–5 câmera · espaço pausa · F tela cheia · Esc volta ao líder',
+  'controls.keysNoFullscreen': 'Teclado: 1–5 câmera · espaço pausa · Esc volta ao líder',
   'speed.max': 'Máxima',
 
   // Side panels
@@ -358,7 +362,11 @@ export const en: Record<TextKey, string> = {
   'controls.speed': 'Simulation speed',
   'controls.pause': 'Pause',
   'controls.resume': 'Resume',
+  'controls.pauseTitle': 'Pause (space)',
+  'controls.resumeTitle': 'Resume (space)',
   'controls.reset': 'Start over',
+  'controls.keys': 'Keyboard: 1–5 camera · space pauses · F full screen · Esc back to the leader',
+  'controls.keysNoFullscreen': 'Keyboard: 1–5 camera · space pauses · Esc back to the leader',
   'speed.max': 'Max',
 
   // Side panels

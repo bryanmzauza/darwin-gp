@@ -13,6 +13,7 @@ import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
 import { NetworkView } from './ui/networkView';
 import { TrackRenderer } from './ui/renderer';
+import { shortcutFor } from './ui/shortcuts';
 import { Telemetry } from './ui/telemetry';
 
 const cfg = defaultConfig;
@@ -219,9 +220,11 @@ $('reset').addEventListener('click', restart);
 const pauseButton = $<HTMLButtonElement>('pause');
 pauseButton.addEventListener('click', () => {
   paused = !paused;
-  // The key travels with the state, so a language switch keeps the right word on the button.
+  // The keys travel with the state, so a language switch keeps the right words on the button.
   pauseButton.dataset.i18n = paused ? 'controls.resume' : 'controls.pause';
+  pauseButton.dataset.i18nTitle = paused ? 'controls.resumeTitle' : 'controls.pauseTitle';
   pauseButton.textContent = t(paused ? 'controls.resume' : 'controls.pause');
+  pauseButton.title = t(paused ? 'controls.resumeTitle' : 'controls.pauseTitle');
 });
 
 const speedBox = $<HTMLDivElement>('speeds');
@@ -262,12 +265,21 @@ function applyView(): void {
   }
 }
 
-for (const option of views) {
+/** A camera button's name, and the hint with its key: "Perseguição (1)". */
+function labelView(button: HTMLButtonElement, index: number): void {
+  const name = t(views[index].key);
+  button.textContent = name;
+  button.title = `${name} (${index + 1})`;
+}
+
+// A camera's key is its place in `views`, not among the buttons: without WebGL the map is alone and still 5.
+for (const [index, option] of views.entries()) {
   if (!renderer3d && option.id !== 'map') continue;
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.id = option.id;
-  button.textContent = t(option.key);
+  button.setAttribute('aria-keyshortcuts', String(index + 1));
+  labelView(button, index);
   button.addEventListener('click', () => {
     view = option.id;
     renderer3d?.resetCamera();
@@ -298,6 +310,10 @@ const dashPanel = $('dash');
 
 /** Follows a car of the generation on track; null goes back to the leader. */
 function follow(carId: number | null): void {
+  // Esc with the leader already in focus must not wipe its traces or jolt the camera.
+  if (carId === null && !followed) return;
+  // Only a car that races in this generation: any other id would leave a badge naming no car.
+  if (carId !== null && !trainer.episode.cars.some((car) => car.id === carId)) return;
   followed = carId === null ? null : { episode: trainer.episode, carId };
   // The traces on screen belong to the car that had the focus. The camera cuts to the new car
   // instead of sweeping across the circuit to it.
@@ -429,6 +445,52 @@ function refreshReadouts(): void {
   scoreCells[3].textContent = `${decimal(score.total, 1)} pts`;
 }
 
+// ---------- Keyboard: 1-5 cameras, space pauses, F full screen, Esc back to the leader ----------
+
+const trackWrap = document.querySelector<HTMLElement>('.track-wrap')!;
+
+// Embedded in a frame that does not allow it, or on a phone without the API: no F at all.
+if (!document.fullscreenEnabled) {
+  const keysHint = $<HTMLParagraphElement>('keys-hint');
+  keysHint.dataset.i18n = 'controls.keysNoFullscreen';
+  keysHint.textContent = t('controls.keysNoFullscreen');
+}
+
+/** Puts the view alone on the screen, or brings the page back. */
+function toggleFullscreen(): void {
+  if (!document.fullscreenEnabled) return;
+  // A refusal (the browser decides) leaves the page as it was; there is nothing to undo.
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else trackWrap.requestFullscreen().catch(() => {});
+}
+
+// The circuit panel listens on the document too, and was set up earlier: an Esc that closed its
+// list arrives here already marked as handled.
+document.addEventListener('keydown', (event) => {
+  // A held key repeats: one camera change or one pause per press, not a flicker.
+  if (event.defaultPrevented || event.repeat) return;
+  const target = event.target instanceof HTMLElement ? event.target : document.body;
+  const shortcut = shortcutFor(event.key, target, { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey });
+  if (!shortcut) return;
+  switch (shortcut.kind) {
+    case 'view':
+      // Exactly a click on that camera's button; without WebGL only the map's exists.
+      viewBox.querySelector<HTMLButtonElement>(`button[data-id="${views[shortcut.index].id}"]`)?.click();
+      break;
+    case 'pause':
+      // Otherwise the space bar would also scroll the page.
+      event.preventDefault();
+      pauseButton.click();
+      break;
+    case 'fullscreen':
+      toggleFullscreen();
+      break;
+    case 'unfollow':
+      follow(null);
+      break;
+  }
+});
+
 // ---------- Main loop ----------
 
 const FRAME_BUDGET_MS = 12;
@@ -454,7 +516,12 @@ function frame(): void {
       const record = trainer.step();
       simulated++;
       if (record) onGeneration(record);
-      else telemetry.push(focusCar());
+      else {
+        const focus = focusCar();
+        // A car out of the race stands still: recording it would push the seconds before its
+        // crash off the traces and leave flat lines in their place.
+        if (!isOut(focus)) telemetry.push(focus);
+      }
       if (performance.now() - started > FRAME_BUDGET_MS) break;
     }
   }
@@ -508,8 +575,8 @@ onLangChange(() => {
   showFocus();
   for (const { speed, button } of speedButtons) button.textContent = speedLabel(speed);
   for (const button of viewBox.querySelectorAll('button')) {
-    const option = views.find((v) => v.id === button.dataset.id);
-    if (option) button.textContent = t(option.key);
+    const index = views.findIndex((v) => v.id === button.dataset.id);
+    if (index >= 0) labelView(button, index);
   }
   renderLog();
   circuitPanel.refresh();

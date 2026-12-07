@@ -43,6 +43,8 @@ export class CircuitPanel {
     button.addEventListener('click', () => this.setOpen(this.list.hidden === true));
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !this.list.hidden) {
+        // This Esc is spent closing the list: the page's own Esc (back to the leader) skips it.
+        event.preventDefault();
         this.setOpen(false);
         this.button.focus();
       }

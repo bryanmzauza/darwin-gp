@@ -39,7 +39,7 @@
             <div class="view-bar">
               <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera" data-i18n-aria="view.camera"></div>
               <div class="view-notes" id="view-notes">
-                <button type="button" class="follow-badge" id="follow-badge" hidden></button>
+                <button type="button" class="follow-badge" id="follow-badge" aria-keyshortcuts="Escape" hidden></button>
               </div>
             </div>
           </div>
@@ -97,9 +97,11 @@
             <div class="segmented compact" id="speeds" role="group" aria-label="Velocidade da simulação" data-i18n-aria="controls.speed"></div>
           </div>
           <div class="actions">
-            <button type="button" id="pause" data-i18n="controls.pause">Pausar</button>
+            <button type="button" id="pause" data-i18n="controls.pause" title="Pausar (espaço)" data-i18n-title="controls.pauseTitle" aria-keyshortcuts="Space">Pausar</button>
             <button type="button" id="reset" data-i18n="controls.reset">Recomeçar do zero</button>
           </div>
+          <!-- Without full-screen support main.ts switches this line to the text without F. -->
+          <p class="hint keys-hint" id="keys-hint" data-i18n="controls.keys">Teclado: 1–5 câmera · espaço pausa · F tela cheia · Esc volta ao líder</p>
         </section>
 
         <section>
