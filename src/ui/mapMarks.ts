@@ -1,8 +1,33 @@
 import type { Track } from '../core/track';
 import { colors, FONT } from './canvas';
+import type { CrashMarks } from './crashMarks';
 
 /** World (map) coordinates to CSS pixels. */
 export type ToScreen = (x: number, y: number) => readonly [number, number];
+
+/** What the maps show besides the race now running. */
+export interface MapExtras {
+  /** Where cars left the race in the last generations. */
+  crashes: CrashMarks;
+  /** The generation racing now: the marks age from it. */
+  generation: number;
+}
+
+/**
+ * The crash marks as red dots, the older the fainter. Drawn in map coordinates through the
+ * context's current transform, so `radius` is in map units: each map converts its own pixels.
+ */
+export function drawCrashMarks(ctx: CanvasRenderingContext2D, extras: MapExtras, radius: number): void {
+  ctx.save();
+  ctx.fillStyle = colors.red;
+  extras.crashes.forEach(extras.generation, (x, y, alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
 
 /** The DRS zones as runs of samples: [first sample, number of samples]. */
 export function drsRuns(track: Track): Array<[number, number]> {

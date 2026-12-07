@@ -6,11 +6,13 @@ import { Trainer, type GenerationRecord } from './core/trainer';
 import { algorithms, type AlgorithmId } from './evolution';
 import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { CircuitPanel } from './ui/circuitPanel';
+import { CrashMarks } from './ui/crashMarks';
 import { resolveFocus, type Followed } from './ui/focus';
 import { Renderer3D, type Camera3D } from './ui/gl/renderer3d';
 import { applyDom, getLang, initLang, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
 import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
+import type { MapExtras } from './ui/mapMarks';
 import { NetworkView } from './ui/networkView';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
@@ -61,6 +63,8 @@ const networkView = new NetworkView($<HTMLCanvasElement>('network'), cfg);
 const historyChart = new HistoryChart($<HTMLCanvasElement>('history'));
 const sparkline = new Sparkline($<HTMLCanvasElement>('sparkline'));
 const toasts = new Toasts($('toasts'));
+/** Where cars left the track in the last generations on this circuit, for both maps. */
+const crashMarks = new CrashMarks();
 renderer.setTrack(trainer.track);
 renderer3d?.setTrack(trainer.track);
 
@@ -203,6 +207,7 @@ function changeTrack(track: Track): void {
   renderer.setTrack(track);
   if (!glLost) renderer3d?.setTrack(track);
   telemetry.clear();
+  crashMarks.clear();
   const learned = trainer.history.length > 0;
   milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
   log(learned ? 'log.trackLearned' : 'log.track', { name: () => trackName(track) });
@@ -223,6 +228,8 @@ population.value = String(trainer.popSize);
 function restart(): void {
   trainer.reset(Number(population.value));
   telemetry.clear();
+  // The generations count from 1 again, so old marks would come back with the wrong age.
+  crashMarks.clear();
   clearLog();
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
@@ -532,10 +539,14 @@ function frame(): void {
     const started = performance.now();
     let remaining = stepsPerFrame === 0 ? Infinity : stepsPerFrame;
     while (remaining-- > 0) {
+      const before = trainer.episode;
       const record = trainer.step();
       simulated++;
-      if (record) onGeneration(record);
-      else {
+      if (record) {
+        // The step that ends a generation already starts the next one: its cars are in `before`.
+        crashMarks.add(record.generation, before.cars);
+        onGeneration(record);
+      } else {
         const focus = focusCar();
         // A car out of the race stands still: recording it would push the seconds before its
         // crash off the traces and leave flat lines in their place.
@@ -546,12 +557,13 @@ function frame(): void {
   }
 
   const focus = focusCar();
+  const extras: MapExtras = { crashes: crashMarks, generation: trainer.generation };
   try {
     if (view === 'map') {
-      renderer.draw(trainer.episode, cfg, simulated, focus);
+      renderer.draw(trainer.episode, cfg, simulated, focus, extras);
     } else {
       renderer3d?.draw(trainer.episode, cfg, simulated, view, focus);
-      if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, focus);
+      if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, focus, extras);
     }
   } catch (error) {
     report('view', error);

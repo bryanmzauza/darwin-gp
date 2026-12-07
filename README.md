@@ -55,6 +55,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
 - **Circuito**, à direita: a escolha do circuito (com bandeira e extensão; as pistas sorteadas ficam em outro grupo) e um cartão com país, extensão, curvas, desnível, sentido, zonas de DRS e a melhor volta dos pilotos comparada com a pole de referência.
 - **Evolução por geração**, **classificação** (com as cores da pintura de cada carro; cada linha é clicável), **pontos do carro em foco** e **diário de bordo** com os marcos do treino.
 - **Avisos** no alto da vista: cada marco do diário (metade da volta, primeira volta, corrida completa, nova melhor volta) aparece também ali por 4 segundos, até três de cada vez, para ser visto sem descer até o diário.
+- **Mapa de batidas** no minimapa e no mapa 2D: um ponto vermelho onde cada carro bateu, rodou ou parou nas últimas seis gerações, mais apagado quanto mais antiga a geração, sempre por baixo dos carros. As curvas que a população ainda não aprendeu aparecem sozinhas. As marcas são apagadas ao trocar de circuito ou de população e ao recomeçar.
 - **O carro em foco** é o líder, até um clique numa linha da classificação. A partir daí a câmera, o marcador e os sensores na vista, os mapas, a rede, a telemetria e os pontos passam a ser daquele carro, e um selo no alto da vista diz qual é. A câmera fica nele mesmo que ele saia da pista. O selo, a tecla Esc ou um novo clique na mesma linha voltam ao líder. Seguir acaba no fim da geração, e também ao trocar de circuito, de algoritmo ou de população, ou ao recomeçar.
 - **Atalhos de teclado**: 1 a 5 escolhem a câmera, na ordem dos botões; espaço pausa e continua; F põe a vista em tela cheia e tira dela; Esc volta ao líder. Nenhum atalho age enquanto se digita num campo, e o espaço num botão focado continua apertando o botão.
 
@@ -210,7 +211,7 @@ Câmeras:
 - **TV:** câmeras fixas na beira da pista, com zoom no carro em foco.
 - **Onboard:** acima da tomada de ar, com o halo no quadro.
 - **Aérea:** o circuito inteiro, girando devagar.
-- **Mapa:** a vista 2D, com largada, sentido e zonas de DRS.
+- **Mapa:** a vista 2D, com largada, sentido, zonas de DRS e as batidas das últimas gerações.
 
 Sem WebGL 2, a página continua funcionando com o mapa 2D.
 

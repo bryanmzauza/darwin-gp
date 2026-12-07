@@ -2,7 +2,7 @@ import type { SimConfig } from '../core/config';
 import { isOut, type Car, type Episode } from '../core/simulation';
 import type { Track } from '../core/track';
 import { colors, prepare } from './canvas';
-import { drawArrow, drawDrsLabels, drawStartLine, drsPath, type ToScreen } from './mapMarks';
+import { drawArrow, drawCrashMarks, drawDrsLabels, drawStartLine, drsPath, type MapExtras, type ToScreen } from './mapMarks';
 
 export type CameraMode = 'follow' | 'overview';
 
@@ -71,8 +71,9 @@ export class TrackRenderer {
    * @param steps physics steps simulated since the last frame; the camera catches up faster
    *              when the simulation is fast-forwarding, so the car in focus never leaves the picture.
    * @param focus the car drawn on top with its sensors: the leader, or a car picked in the timing tower.
+   * @param extras what is drawn besides the race now running: where cars crashed lately.
    */
-  draw(episode: Episode, cfg: SimConfig, steps: number, focus: Car): void {
+  draw(episode: Episode, cfg: SimConfig, steps: number, focus: Car, extras: MapExtras): void {
     const track = this.track;
     const paths = this.paths;
     if (!track || !paths) return;
@@ -189,7 +190,9 @@ export class TrackRenderer {
       }
     }
 
-    // Where cars went off, then the cars still racing, then the car in focus on top.
+    // Where cars went off in the last generations, then in this one, then the cars still racing,
+    // then the car in focus on top. The old marks keep a size in pixels, like the dots of the cars.
+    drawCrashMarks(ctx, extras, 3 * px);
     for (const car of episode.cars) {
       if (car.status === 'crashed' || car.status === 'spun') this.drawWreck(ctx, car);
       else if (car.status === 'stalled') this.drawParked(ctx, car, cfg);

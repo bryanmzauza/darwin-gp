@@ -1,13 +1,13 @@
 import type { Car, Episode } from '../core/simulation';
 import type { Track } from '../core/track';
 import { colors, prepare } from './canvas';
-import { drawArrow, drawStartLine, drsRuns, type ToScreen } from './mapMarks';
+import { drawArrow, drawCrashMarks, drawStartLine, drsRuns, type MapExtras, type ToScreen } from './mapMarks';
 
 /** Whole-lap overview in a corner of the track view, with every car still racing and the car in focus on top. */
 export class Minimap {
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
-  draw(track: Track, episode: Episode, focus: Car): void {
+  draw(track: Track, episode: Episode, focus: Car, extras: MapExtras): void {
     const { ctx, width, height } = prepare(this.canvas);
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = 'rgba(244, 245, 240, 0.92)';
@@ -48,6 +48,14 @@ export class Minimap {
       ctx.stroke();
     }
     ctx.lineCap = 'butt';
+
+    // Where cars left the track lately, under the lap marks and the cars.
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(scale, scale);
+    drawCrashMarks(ctx, extras, 2 / scale);
+    ctx.restore();
+
     const toScreen: ToScreen = (x, y) => [ox + x * scale, oy + y * scale];
     drawStartLine(ctx, track, toScreen, 10);
     drawArrow(ctx, track, toScreen, Math.round(track.n * 0.06), 4.5, colors.paper);
