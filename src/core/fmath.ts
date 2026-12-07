@@ -17,11 +17,12 @@
  * (a + b) + c into a + (b + c), changes the last bits and with them every result recorded before.
  *
  * Over the ranges the project feeds them, these stay within 4e-15 of Math: in absolute terms for sin,
- * cos, atan, log and tan up to ±1.5, in relative terms for exp, pow and hypot, and for tan all the
- * way out to its poles, where the Cauchy draw reaches and tan itself runs into the billions
- * (tests/fmath.test.ts holds them to 1e-12). Series coefficients are written as divisions evaluated
- * when the module loads, so there is no long decimal to check; every other literal has at most 17
- * significant digits or is an integer divided by a power of two.
+ * cos, atan and log, in relative terms for exp, pow, hypot and tan. Only the relative bound holds for
+ * tan: its absolute error passes 4e-15 already near ±1.5, and towards its poles, which the Cauchy
+ * draw reaches, its value runs into the billions, and to −1.6e16 at the draw that lands on the
+ * double nearest −π/2 (tests/fmath.test.ts holds them all to 1e-12). Series coefficients are
+ * written as divisions evaluated when the module loads, so there is no long decimal to check; every
+ * other literal has at most 17 significant digits or is an integer divided by a power of two.
  */
 
 /** The double nearest π (the same value as Math.PI). */
