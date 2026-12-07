@@ -14,7 +14,8 @@ describe('optimisers', () => {
       assert.ok(meanF > 0 && meanF <= 1 && meanCR >= 0 && meanCR <= 1, `gen ${gen}: F ${meanF}, CR ${meanCR}`);
     }
     const { meanF, meanCR } = de.adaptation();
-    assert.ok(meanF !== 0.5 || meanCR !== 0.5, `F ${meanF}, CR ${meanCR}: the means never moved`);
+    assert.notEqual(meanF, 0.5, `F ${meanF}: the mean never moved`);
+    assert.notEqual(meanCR, 0.5, `CR ${meanCR}: the mean never moved`);
   });
 
   it('differential evolution repeats itself for the same seed', () => {

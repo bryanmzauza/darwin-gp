@@ -1,3 +1,5 @@
+import { atan, atan2, hypot, sin, tan } from './fmath';
+
 /**
  * A circuit is a closed centreline resampled at a constant arc-length step. Each sample carries
  * its position in the plane, its elevation, and how the road surface is tilted there: the
@@ -149,7 +151,7 @@ function turnAngles(cx: Float64Array, cy: Float64Array): Float64Array {
     const ay = cy[i] - cy[prev];
     const bx = cx[next] - cx[i];
     const by = cy[next] - cy[i];
-    out[i] = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+    out[i] = atan2(ax * by - ay * bx, ax * bx + ay * by);
   }
   return out;
 }
@@ -168,7 +170,7 @@ export function buildTrack(id: string, name: string, control: ReadonlyArray<Cont
   };
   const dense: number[] = [];
   for (let i = 0; i < m; i++) {
-    const pieces = Math.max(4, Math.ceil(Math.hypot(value(i + 1, 0) - value(i, 0), value(i + 1, 1) - value(i, 1)) / DENSE_STEP));
+    const pieces = Math.max(4, Math.ceil(hypot(value(i + 1, 0) - value(i, 0), value(i + 1, 1) - value(i, 1)) / DENSE_STEP));
     for (let j = 0; j < pieces; j++) {
       const t = j / pieces;
       for (let k = 0; k < 4; k++) dense.push(catmullRom(value(i - 1, k), value(i, k), value(i + 1, k), value(i + 2, k), t));
@@ -180,7 +182,7 @@ export function buildTrack(id: string, name: string, control: ReadonlyArray<Cont
   const cumulative = new Float64Array(count + 1);
   for (let i = 0; i < count; i++) {
     const j = (i + 1) % count;
-    cumulative[i + 1] = cumulative[i] + Math.hypot(dense[4 * j] - dense[4 * i], dense[4 * j + 1] - dense[4 * i + 1]);
+    cumulative[i + 1] = cumulative[i] + hypot(dense[4 * j] - dense[4 * i], dense[4 * j + 1] - dense[4 * i + 1]);
   }
   const total = cumulative[count];
   const n = Math.max(16, Math.round(total / targetSpacing));
@@ -240,7 +242,7 @@ export function buildTrack(id: string, name: string, control: ReadonlyArray<Cont
     const next = (i + 1) % n;
     const dx = cx[next] - cx[prev];
     const dy = cy[next] - cy[prev];
-    const norm = Math.hypot(dx, dy) || 1;
+    const norm = hypot(dx, dy) || 1;
     tx[i] = dx / norm;
     ty[i] = dy / norm;
     // Left normal of (tx, ty) is (ty, −tx) in screen coordinates (y grows downwards).
@@ -248,7 +250,7 @@ export function buildTrack(id: string, name: string, control: ReadonlyArray<Cont
     ly[i] = cy[i] - tx[i] * halfWidth;
     rx[i] = cx[i] - ty[i] * halfWidth;
     ry[i] = cy[i] + tx[i] * halfWidth;
-    length += Math.hypot(cx[next] - cx[i], cy[next] - cy[i]);
+    length += hypot(cx[next] - cx[i], cy[next] - cy[i]);
     minX = Math.min(minX, lx[i], rx[i]);
     minY = Math.min(minY, ly[i], ry[i]);
     maxX = Math.max(maxX, lx[i], rx[i]);
@@ -266,7 +268,7 @@ export function buildTrack(id: string, name: string, control: ReadonlyArray<Cont
   for (let i = 0; i < n; i++) {
     const prev = (i - 1 + n) % n;
     const next = (i + 1) % n;
-    grade[i] = Math.atan((cz[next] - cz[prev]) / (2 * spacing));
+    grade[i] = atan((cz[next] - cz[prev]) / (2 * spacing));
     vcurv[i] = (cz[next] - 2 * cz[i] + cz[prev]) / (spacing * spacing);
     minZ = Math.min(minZ, cz[i]);
     maxZ = Math.max(maxZ, cz[i]);
@@ -416,7 +418,7 @@ export function sampleRoad(track: Track, seg: number, u: number, lateral: number
   out.bank = bank;
   out.grade = track.grade[a] * v + track.grade[b] * u;
   out.vcurv = track.vcurv[a] * v + track.vcurv[b] * u;
-  out.z = track.cz[a] * v + track.cz[b] * u + lateral * Math.sin(bank);
+  out.z = track.cz[a] * v + track.cz[b] * u + lateral * sin(bank);
 }
 
 /**
@@ -524,7 +526,7 @@ export function inspectTrack(track: Track): TrackReport {
   for (let i = 0; i < n; i++) {
     const local = (curvature[(i - 1 + n) % n] + curvature[i] + curvature[(i + 1) % n]) / 3;
     maxCurvature = Math.max(maxCurvature, Math.abs(local));
-    maxGrade = Math.max(maxGrade, Math.abs(Math.tan(track.grade[i])));
+    maxGrade = Math.max(maxGrade, Math.abs(tan(track.grade[i])));
     maxBank = Math.max(maxBank, Math.abs(track.bank[i]));
   }
   const minRadius = maxCurvature > 0 ? 1 / maxCurvature : Infinity;
@@ -535,7 +537,7 @@ export function inspectTrack(track: Track): TrackReport {
   for (let i = 0; i < n; i++) {
     for (let j = i + skip; j < n; j++) {
       if (n - j + i < skip) continue;
-      const d = Math.hypot(cx[i] - cx[j], cy[i] - cy[j]);
+      const d = hypot(cx[i] - cx[j], cy[i] - cy[j]);
       if (d < minSeparation) minSeparation = d;
     }
   }

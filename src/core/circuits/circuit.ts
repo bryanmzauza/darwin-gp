@@ -1,3 +1,4 @@
+import { hypot } from '../fmath';
 import { buildTrack, type CircuitInfo, type ControlPoint, type Track } from '../track';
 
 /**
@@ -44,7 +45,7 @@ export function buildCircuit(data: CircuitData): Track {
     x += dx;
     y += dy;
     z += points[i + 2];
-    s += Math.hypot(dx, dy) / 100;
+    s += hypot(dx, dy) / 100;
     control.push([x / 100, y / 100, z / 100, camberAt(s)]);
   }
   return buildTrack(info.id, info.name, control, { halfWidth: info.width / 2, maxAutoBankDeg: AUTO_BANK_DEG, info });

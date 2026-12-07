@@ -1,3 +1,5 @@
+import { atan, cos, sin, tan } from './fmath';
+
 /**
  * Vehicle dynamics of a Formula 1 car: a planar "bicycle" model (front and rear axle) driving on a
  * road surface that can slope along the track, tilt sideways and rise or dip, with four tyres
@@ -356,10 +358,10 @@ export function stepVehicle(
   if (env.grade !== tilt.grade || env.bank !== tilt.bank) {
     tilt.grade = env.grade;
     tilt.bank = env.bank;
-    tilt.cosGrade = Math.cos(env.grade);
-    tilt.sinGrade = Math.sin(env.grade);
-    tilt.cosBank = Math.cos(env.bank);
-    tilt.sinBank = Math.sin(env.bank);
+    tilt.cosGrade = cos(env.grade);
+    tilt.sinGrade = sin(env.grade);
+    tilt.cosBank = cos(env.bank);
+    tilt.sinBank = sin(env.bank);
   }
   const { cosGrade, sinGrade, cosBank, sinBank } = tilt;
 
@@ -412,11 +414,11 @@ export function stepVehicle(
   const u = vx > 1 ? vx : 1;
   const ratio = vx / p.steerSpeedRef;
   const delta = (s.steer * p.maxSteer) / (1 + ratio * ratio);
-  const slipFront = delta - Math.atan((vy + a * r) / u);
-  const slipRear = -Math.atan((vy - b * r) / u);
+  const slipFront = delta - atan((vy + a * r) / u);
+  const slipRear = -atan((vy - b * r) / u);
   const rolling = clamp((vx - 1.5) / 3, 0, 1);
-  let fyFront = rolling * gripFront * Math.sin(p.tyreC * Math.atan(p.tyreB * slipFront));
-  let fyRear = rolling * gripRear * Math.sin(p.tyreC * Math.atan(p.tyreB * slipRear));
+  let fyFront = rolling * gripFront * sin(p.tyreC * atan(p.tyreB * slipFront));
+  let fyRear = rolling * gripRear * sin(p.tyreC * atan(p.tyreB * slipRear));
 
   // Gearbox: seamless shifts, up near the limiter, down as soon as the lower gear has room.
   const gears = p.gearRatios;
@@ -474,16 +476,22 @@ export function stepVehicle(
   s.ersPower = deployed - harvested;
 
   // Friction circle: whatever grip braking or traction uses is not available for cornering.
-  if (gripFront > 0) fyFront *= Math.sqrt(Math.max(0, 1 - (fxFront / gripFront) ** 2));
-  if (gripRear > 0) fyRear *= Math.sqrt(Math.max(0, 1 - (fxRear / gripRear) ** 2));
+  if (gripFront > 0) {
+    const usedFront = fxFront / gripFront;
+    fyFront *= Math.sqrt(Math.max(0, 1 - usedFront * usedFront));
+  }
+  if (gripRear > 0) {
+    const usedRear = fxRear / gripRear;
+    fyRear *= Math.sqrt(Math.max(0, 1 - usedRear * usedRear));
+  }
 
   // Gravity along the road surface, first in track axes, then in the car's frame.
   const gAlong = -g * sinGrade; // uphill slows the car down
   const gLeft = -g * sinBank * cosGrade; // a surface that is higher on the left pushes the car right
   const gxWorld = gAlong * env.tx + gLeft * env.ty; // track left normal = (ty, −tx)
   const gyWorld = gAlong * env.ty - gLeft * env.tx;
-  const cosH = Math.cos(s.heading);
-  const sinH = Math.sin(s.heading);
+  const cosH = cos(s.heading);
+  const sinH = sin(s.heading);
   const gBodyX = gxWorld * cosH + gyWorld * sinH;
   const gBodyY = -gxWorld * sinH + gyWorld * cosH;
 
@@ -494,8 +502,8 @@ export function stepVehicle(
   const resistY = speed > 0.01 ? (resistance * vy) / speed : 0;
 
   // The front tyre forces rotate with the steered wheels.
-  const cosD = Math.cos(delta);
-  const sinD = Math.sin(delta);
+  const cosD = cos(delta);
+  const sinD = sin(delta);
   const tyreX = fxFront * cosD - fyFront * sinD + fxRear;
   const tyreY = fxFront * sinD + fyFront * cosD + fyRear;
   const forceX = tyreX - resistX + mass * gBodyX;
@@ -510,7 +518,7 @@ export function stepVehicle(
   // At walking pace the tyre model is stiff and meaningless; blend into pure rolling geometry.
   const blend = clamp((nextVx - 1.5) / 3, 0, 1);
   if (blend < 1) {
-    const kinematicR = (nextVx * Math.tan(delta)) / wheelbase;
+    const kinematicR = (nextVx * tan(delta)) / wheelbase;
     nextR = blend * nextR + (1 - blend) * kinematicR;
     nextVy *= blend;
   }

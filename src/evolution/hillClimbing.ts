@@ -1,3 +1,4 @@
+import { pow } from '../core/fmath';
 import { argmax, randomGenome, type Optimizer, type OptimizerOptions } from './optimizer';
 
 /**
@@ -22,7 +23,7 @@ export class HillClimbing implements Optimizer {
     const { dim, popSize, rng } = this.options;
     this.current = [this.incumbent];
     while (this.current.length < popSize) {
-      const sigma = this.baseSigma * 2 ** (rng.next() * 3 - 2);
+      const sigma = this.baseSigma * pow(2, rng.next() * 3 - 2);
       const child = new Float32Array(dim);
       for (let i = 0; i < dim; i++) child[i] = this.incumbent[i] + rng.normal() * sigma;
       this.current.push(child);

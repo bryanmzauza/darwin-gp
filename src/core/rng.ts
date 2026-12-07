@@ -1,3 +1,5 @@
+import { cos, log, sin } from './fmath';
+
 /** Deterministic PRNG (mulberry32) so every run can be reproduced from its seed. */
 export interface Rng {
   /** Uniform in [0, 1). */
@@ -29,10 +31,10 @@ export function createRng(seed: number): Rng {
     let u = 0;
     while (u === 0) u = next();
     const v = next();
-    const radius = Math.sqrt(-2 * Math.log(u));
+    const radius = Math.sqrt(-2 * log(u));
     const angle = 2 * Math.PI * v;
-    spare = radius * Math.sin(angle);
-    return radius * Math.cos(angle);
+    spare = radius * sin(angle);
+    return radius * cos(angle);
   };
 
   return { next, normal, int: (n: number) => Math.floor(next() * n) };

@@ -1,3 +1,4 @@
+import { tan } from '../core/fmath';
 import { initialPopulation, ranking, type Optimizer, type OptimizerOptions } from './optimizer';
 
 /**
@@ -51,7 +52,7 @@ export class DifferentialEvolution implements Optimizer {
     this.trials = this.parents.map((parent, i) => {
       // F ~ Cauchy(meanF, spread): drawn again while not positive, capped at 1.
       let scale = 0;
-      while (scale <= 0) scale = this.meanF + spread * Math.tan(Math.PI * (rng.next() - 0.5));
+      while (scale <= 0) scale = this.meanF + spread * tan(Math.PI * (rng.next() - 0.5));
       scale = Math.min(1, scale);
       // CR ~ Normal(meanCR, spread), clipped to [0, 1].
       const crossover = Math.min(1, Math.max(0, this.meanCR + spread * rng.normal()));
@@ -90,7 +91,7 @@ export class DifferentialEvolution implements Optimizer {
         count++;
         crossoverSum += this.crossovers[i];
         scaleSum += this.scales[i];
-        scaleSquares += this.scales[i] ** 2;
+        scaleSquares += this.scales[i] * this.scales[i];
       }
       if (fitness[i] >= this.parentFitness[i]) {
         this.parents[i] = this.trials[i];

@@ -145,4 +145,11 @@ describe('real circuits', () => {
       assert.ok(flying > pole * 0.95 && flying < pole * 1.25, `${track.id}: ${flying.toFixed(1)} s against a ${pole} s pole`);
     }
   });
+
+  it('never winds the heading past the range the maths is swept over: under ten turns in three laps', () => {
+    for (const track of all()) {
+      const result = referenceDrive(track, defaultConfig, 3);
+      assert.ok(Math.abs(result.car.heading) < 64, `${track.id}: heading ${result.car.heading.toFixed(1)} rad`);
+    }
+  });
 });

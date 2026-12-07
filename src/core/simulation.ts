@@ -1,4 +1,5 @@
 import { defaultConfig, type SimConfig } from './config';
+import { atan2, cos, sin, tan } from './fmath';
 import { forward, type NetShape } from './network';
 import { project, sampleRoad, type Projection, type RoadSample, type Track } from './track';
 import { createVehicle, stepVehicle, tyreCondition, type VehicleState } from './vehicle';
@@ -193,8 +194,8 @@ export class Episode {
     // Each ray only searches the samples its own range can reach.
     this.rayWindow = Int32Array.from(cfg.rayRanges, (range) => Math.ceil(range / track.spacing) + 2);
     this.aheadSamples = Math.round(cfg.lookAhead / track.spacing);
-    this.rayCos = Float64Array.from(cfg.rayAngles, Math.cos);
-    this.raySin = Float64Array.from(cfg.rayAngles, Math.sin);
+    this.rayCos = Float64Array.from(cfg.rayAngles, (angle) => cos(angle));
+    this.raySin = Float64Array.from(cfg.rayAngles, (angle) => sin(angle));
     const nRays = cfg.rayAngles.length;
     this.rayX = new Float64Array(nRays);
     this.rayY = new Float64Array(nRays);
@@ -207,13 +208,13 @@ export class Episode {
     this.wallRY = new Float64Array(span);
     this.centreSq = new Float64Array(span);
     this.map = trackMap(track, cfg.mapAhead);
-    this.cosSpin = Math.cos(cfg.spinAngle);
+    this.cosSpin = cos(cfg.spinAngle);
     this.timeLimit = (cfg.targetLaps * track.length) / cfg.minAverageSpeed;
     this.running = genomes.length;
 
     const firstId = options.carIdOffset ?? 0;
     sampleRoad(track, 0, 0, 0, this.road);
-    const heading = Math.atan2(track.ty[0], track.tx[0]);
+    const heading = atan2(track.ty[0], track.tx[0]);
     this.cars = genomes.map((genome, i) =>
       Object.assign(createVehicle(cfg.car, track.cx[0], track.cy[0], heading), {
         id: firstId + i,
@@ -280,7 +281,7 @@ export class Episode {
       // …what the track map says is coming (GPS plus the driver's memory of the circuit)…
       for (let w = 0; w < nMap; w++) inputs[k++] = map[w][car.index];
       const ahead = (car.index + this.aheadSamples) % track.n;
-      inputs[k++] = clamp(Math.tan(track.grade[ahead]) * 8, 1.5);
+      inputs[k++] = clamp(tan(track.grade[ahead]) * 8, 1.5);
       inputs[k++] = clamp(track.bank[ahead] * 5, 1.5);
       // …and the state of the car: grip left in the tyres (temperature and wear), DRS.
       const temp = car.tyreTemp;
@@ -332,7 +333,7 @@ export class Episode {
       // Has the race ended for this car?
       if (Math.abs(car.lateral) > limit) {
         car.status = 'crashed';
-      } else if (Math.cos(car.heading) * road.tx + Math.sin(car.heading) * road.ty < this.cosSpin) {
+      } else if (cos(car.heading) * road.tx + sin(car.heading) * road.ty < this.cosSpin) {
         car.status = 'spun';
       } else if (car.progress >= target) {
         car.status = 'finished';
@@ -365,7 +366,7 @@ export class Episode {
     const x = tx[a] + (tx[b] - tx[a]) * car.u;
     const y = ty[a] + (ty[b] - ty[a]) * car.u;
     const norm = Math.sqrt(x * x + y * y) || 1;
-    return (Math.sin(car.heading) * x - Math.cos(car.heading) * y) / norm;
+    return (sin(car.heading) * x - cos(car.heading) * y) / norm;
   }
 
   /**
@@ -378,15 +379,15 @@ export class Episode {
     const { track, cfg, rayX, rayY, rayFrom, rayTo, wallLX, wallLY, wallRX, wallRY, centreSq } = this;
     const { n, cx, cy, lx, ly, rx, ry } = track;
     const nRays = rayX.length;
-    const cos = Math.cos(car.heading);
-    const sin = Math.sin(car.heading);
+    const cosHeading = cos(car.heading);
+    const sinHeading = sin(car.heading);
     const alongX = track.tx[car.index];
     const alongY = track.ty[car.index];
     let first = 0;
     let last = 0;
     for (let r = 0; r < nRays; r++) {
-      const dx = cos * this.rayCos[r] - sin * this.raySin[r];
-      const dy = sin * this.rayCos[r] + cos * this.raySin[r];
+      const dx = cosHeading * this.rayCos[r] - sinHeading * this.raySin[r];
+      const dy = sinHeading * this.rayCos[r] + cosHeading * this.raySin[r];
       const window = this.rayWindow[r];
       const along = dx * alongX + dy * alongY;
       rayX[r] = dx;

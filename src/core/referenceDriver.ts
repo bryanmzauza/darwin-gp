@@ -1,4 +1,5 @@
 import type { SimConfig } from './config';
+import { atan, atan2, cos, hypot, sin, tan } from './fmath';
 import { project, sampleRoad, type Projection, type RoadSample, type Track } from './track';
 import { createVehicle, stepVehicle, topSpeed, tyreFriction, type VehicleParams, type VehicleState } from './vehicle';
 
@@ -63,7 +64,8 @@ function brakingLimit(p: VehicleParams, v: number, lateral: number, vcurv: numbe
   const q = 0.5 * p.airDensity * v * v;
   const load = Math.max(0, mass * (p.gravity + v * v * vcurv)) + q * p.downforceArea;
   const grip = p.aidLimit * tyreFriction(load / 4, p) * load;
-  const along = Math.sqrt(Math.max(0, grip * grip - (mass * lateral) ** 2));
+  const lateralForce = mass * lateral;
+  const along = Math.sqrt(Math.max(0, grip * grip - lateralForce * lateralForce));
   return (Math.min(along, p.maxBrakeForce) + q * p.dragArea) / mass;
 }
 
@@ -110,7 +112,7 @@ export function racingLine(track: Track, margin: number): RacingLine {
   const step = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    step[i] = Math.hypot(x[j] - x[i], y[j] - y[i]);
+    step[i] = hypot(x[j] - x[i], y[j] - y[i]);
   }
   // Curvature from the circle through points two steps either side (positive turns right).
   const curvature = new Float64Array(n);
@@ -122,8 +124,8 @@ export function racingLine(track: Track, margin: number): RacingLine {
     const vx = x[b] - x[i];
     const vy = y[b] - y[i];
     const cross = ux * vy - uy * vx;
-    const chord = Math.hypot(x[b] - x[a], y[b] - y[a]);
-    curvature[i] = (2 * cross) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) * chord || 1);
+    const chord = hypot(x[b] - x[a], y[b] - y[a]);
+    curvature[i] = (2 * cross) / (hypot(ux, uy) * hypot(vx, vy) * chord || 1);
   }
   return { x, y, curvature, step };
 }
@@ -162,7 +164,7 @@ export function planSpeed(track: Track, line: RacingLine, p: VehicleParams, marg
       const i = n - 1 - step;
       const j = (i + 1) % n;
       const v = plan[j];
-      const decel = margin * brakingLimit(p, v, v * v * bend[j], track.vcurv[j]) + p.gravity * Math.sin(track.grade[j]);
+      const decel = margin * brakingLimit(p, v, v * v * bend[j], track.vcurv[j]) + p.gravity * sin(track.grade[j]);
       const reach = Math.sqrt(v * v + 2 * Math.max(decel, 1) * line.step[i]);
       if (reach < plan[i]) plan[i] = reach;
     }
@@ -172,7 +174,7 @@ export function planSpeed(track: Track, line: RacingLine, p: VehicleParams, marg
 
 /** Front slip angle a driver never steers past: the tyre's peak, where more lock only slides. */
 function peakSlip(p: VehicleParams): number {
-  return Math.tan(Math.PI / (2 * p.tyreC)) / p.tyreB;
+  return tan(Math.PI / (2 * p.tyreC)) / p.tyreB;
 }
 
 /**
@@ -192,7 +194,7 @@ export function referenceDrive(track: Track, cfg: SimConfig, laps = 3, margin = 
   const slipLimit = peakSlip(p);
 
   // It starts from pole position: on the racing line, pointing along it.
-  const car = createVehicle(p, line.x[0], line.y[0], Math.atan2(line.y[1] - line.y[0], line.x[1] - line.x[0]));
+  const car = createVehicle(p, line.x[0], line.y[0], atan2(line.y[1] - line.y[0], line.x[1] - line.x[0]));
   const where: Projection = { index: 0, seg: 0, u: 0, s: 0, lateral: 0 };
   project(track, car.x, car.y, 0, where);
   const road: RoadSample = { tx: 1, ty: 0, z: 0, grade: 0, bank: 0, vcurv: 0 };
@@ -210,12 +212,12 @@ export function referenceDrive(track: Track, cfg: SimConfig, laps = 3, margin = 
   while (times.length < laps && time < timeLimit) {
     const lookAhead = Math.max(6, 0.3 * car.vx);
     const j = (where.index + Math.round(lookAhead / track.spacing)) % n;
-    const bearing = Math.atan2(line.y[j] - car.y, line.x[j] - car.x) - car.heading;
-    const alpha = Math.atan2(Math.sin(bearing), Math.cos(bearing));
-    let wheel = Math.atan((2 * wheelbase * Math.sin(alpha)) / lookAhead);
+    const bearing = atan2(line.y[j] - car.y, line.x[j] - car.x) - car.heading;
+    const alpha = atan2(sin(bearing), cos(bearing));
+    let wheel = atan((2 * wheelbase * sin(alpha)) / lookAhead);
     // Where the front tyres already point relative to their travel, plus at most the peak slip.
     const u = Math.max(car.vx, 1);
-    const travel = Math.atan((car.vy + p.cgToFront * car.yawRate) / u);
+    const travel = atan((car.vy + p.cgToFront * car.yawRate) / u);
     wheel = Math.max(travel - slipLimit, Math.min(travel + slipLimit, wheel));
     const ratio = car.vx / p.steerSpeedRef;
     const command = Math.max(-1, Math.min(1, (wheel * (1 + ratio * ratio)) / p.maxSteer));

@@ -1,3 +1,4 @@
+import { exp, log } from '../core/fmath';
 import { randomGenome, ranking, type Optimizer, type OptimizerOptions } from './optimizer';
 
 /**
@@ -24,7 +25,7 @@ export class EvolutionStrategy implements Optimizer {
     this.tau = 1 / Math.sqrt(2 * options.dim);
 
     const mu = Math.max(2, Math.floor(options.popSize / 4));
-    const raw = Array.from({ length: mu }, (_, rank) => Math.log(mu + 0.5) - Math.log(rank + 1));
+    const raw = Array.from({ length: mu }, (_, rank) => log(mu + 0.5) - log(rank + 1));
     const total = raw.reduce((a, b) => a + b, 0);
     this.weights = raw.map((w) => w / total);
   }
@@ -35,7 +36,7 @@ export class EvolutionStrategy implements Optimizer {
     this.current = [this.mean];
     this.sigmas = [this.sigma];
     while (this.current.length < popSize) {
-      const sigma = this.sigma * Math.exp(this.tau * rng.normal());
+      const sigma = this.sigma * exp(this.tau * rng.normal());
       const sample = new Float32Array(dim);
       for (let i = 0; i < dim; i++) sample[i] = this.mean[i] + rng.normal() * sigma;
       this.current.push(sample);
@@ -52,9 +53,9 @@ export class EvolutionStrategy implements Optimizer {
     this.weights.forEach((weight, rank) => {
       const genome = this.current[order[rank]];
       for (let i = 0; i < dim; i++) mean[i] += weight * genome[i];
-      logSigma += weight * Math.log(this.sigmas[order[rank]]);
+      logSigma += weight * log(this.sigmas[order[rank]]);
     });
     this.mean = mean;
-    this.sigma = Math.min(1, Math.max(0.01, Math.exp(logSigma)));
+    this.sigma = Math.min(1, Math.max(0.01, exp(logSigma)));
   }
 }

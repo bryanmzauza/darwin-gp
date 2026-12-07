@@ -1,5 +1,6 @@
 import { circuitData } from './circuits';
 import { buildCircuit } from './circuits/circuit';
+import { cos, sin } from './fmath';
 import { createRng } from './rng';
 import { buildTrack, inspectTrack, type CircuitInfo, type ControlPoint, type Track } from './track';
 
@@ -50,8 +51,8 @@ export function generateTrack(seed: number): Track {
       const radius = 540 * (0.45 + 0.55 * rng.next());
       const f = i / corners;
       let z = 0;
-      amplitudes.forEach((amplitude, k) => (z += amplitude * Math.sin(2 * Math.PI * (k + 1) * f + phases[k])));
-      points.push([Math.cos(angle) * radius * 1.5, Math.sin(angle) * radius, z, i === offCamber ? -6 : 0]);
+      amplitudes.forEach((amplitude, k) => (z += amplitude * sin(2 * Math.PI * (k + 1) * f + phases[k])));
+      points.push([cos(angle) * radius * 1.5, sin(angle) * radius, z, i === offCamber ? -6 : 0]);
     }
     const track = buildTrack(`seed-${seed}`, `Pista #${seed}`, points, {
       startOnStraight: true,
@@ -64,7 +65,7 @@ export function generateTrack(seed: number): Track {
   const points: ControlPoint[] = [];
   for (let i = 0; i < 12; i++) {
     const angle = (i / 12) * Math.PI * 2;
-    points.push([Math.cos(angle) * 750, Math.sin(angle) * 450]);
+    points.push([cos(angle) * 750, sin(angle) * 450]);
   }
   return buildTrack(`seed-${seed}`, `Pista #${seed}`, points, { startOnStraight: true });
 }
