@@ -1,5 +1,6 @@
 import { defaultConfig } from './core/config';
-import { isOut, scoreCar, type Car } from './core/simulation';
+import { ghostPose, type GhostPose } from './core/ghost';
+import { isOut, scoreCar, type Car, type Episode } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
@@ -8,6 +9,7 @@ import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { CircuitPanel } from './ui/circuitPanel';
 import { CrashMarks } from './ui/crashMarks';
 import { resolveFocus, type Followed } from './ui/focus';
+import { GhostKeeper } from './ui/ghostKeeper';
 import { Renderer3D, type Camera3D } from './ui/gl/renderer3d';
 import { applyDom, getLang, initLang, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
 import { Minimap } from './ui/minimap';
@@ -65,6 +67,8 @@ const sparkline = new Sparkline($<HTMLCanvasElement>('sparkline'));
 const toasts = new Toasts($('toasts'));
 /** Where cars left the track in the last generations on this circuit, for both maps. */
 const crashMarks = new CrashMarks();
+/** The fastest lap so far on this circuit, driven again beside the car in focus. */
+const ghostKeeper = new GhostKeeper();
 renderer.setTrack(trainer.track);
 renderer3d?.setTrack(trainer.track);
 
@@ -208,6 +212,7 @@ function changeTrack(track: Track): void {
   if (!glLost) renderer3d?.setTrack(track);
   telemetry.clear();
   crashMarks.clear();
+  ghostKeeper.clear();
   const learned = trainer.history.length > 0;
   milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
   log(learned ? 'log.trackLearned' : 'log.track', { name: () => trackName(track) });
@@ -228,8 +233,10 @@ population.value = String(trainer.popSize);
 function restart(): void {
   trainer.reset(Number(population.value));
   telemetry.clear();
-  // The generations count from 1 again, so old marks would come back with the wrong age.
+  // The generations count from 1 again, so old marks would come back with the wrong age. The lap
+  // record starts over too, and the ghost goes with it.
   crashMarks.clear();
+  ghostKeeper.clear();
   clearLog();
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
@@ -517,6 +524,38 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// ---------- Ghost car: the record lap, driven again by the car that set it ----------
+
+/**
+ * Hands the keeper the lap that has just beaten the record on this circuit, if the generation
+ * that ended in `episode` set one. `previous` is the record before it, null before any lap.
+ */
+function offerGhost(episode: Episode, record: GenerationRecord, previous: number | null): void {
+  const lap = record.bestLapTime;
+  if (lap === null || (previous !== null && lap >= previous)) return;
+  const car = episode.cars.find((candidate) => Object.is(candidate.bestLap, lap));
+  // Raced alone under its own id, with the race's options, the car drives every lap exactly as
+  // it did among the others, in its own livery.
+  if (car) ghostKeeper.offer(episode.track, car.genome, car.bestLap, { ...episode.options, carIdOffset: car.id });
+}
+
+/** Where the ghost is this frame, rewritten in place. */
+const ghostAt: GhostPose = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, steer: 0, vx: 0 };
+const shownGhost: { pose: GhostPose; carId: number } = { pose: ghostAt, carId: 0 };
+
+/**
+ * The ghost as it stands now, on the lap clock of the car in focus, so the two cross the line
+ * together every lap. None while that car is out of the race or done, nor once its lap has run
+ * longer than the record (the clock is not clamped: the ghost waits at the line, unseen).
+ */
+function ghostFor(focus: Car): { pose: GhostPose; carId: number } | null {
+  const ghost = ghostKeeper.current(trainer.track.id);
+  if (!ghost || focus.status !== 'running') return null;
+  if (!ghostPose(ghost.lap, focus.time - focus.lapStart, ghostAt)) return null;
+  shownGhost.carId = ghost.carId;
+  return shownGhost;
+}
+
 // ---------- Main loop ----------
 
 const FRAME_BUDGET_MS = 12;
@@ -540,11 +579,13 @@ function frame(): void {
     let remaining = stepsPerFrame === 0 ? Infinity : stepsPerFrame;
     while (remaining-- > 0) {
       const before = trainer.episode;
+      const lapRecord = trainer.bestLapTime;
       const record = trainer.step();
       simulated++;
       if (record) {
         // The step that ends a generation already starts the next one: its cars are in `before`.
         crashMarks.add(record.generation, before.cars);
+        offerGhost(before, record, lapRecord);
         onGeneration(record);
       } else {
         const focus = focusCar();
@@ -556,13 +597,17 @@ function frame(): void {
     }
   }
 
+  // A new record is driven again here, off the simulation loop: at most once every two seconds,
+  // and only when one is waiting.
+  ghostKeeper.update(performance.now(), cfg);
   const focus = focusCar();
-  const extras: MapExtras = { crashes: crashMarks, generation: trainer.generation };
+  const ghost = ghostFor(focus);
+  const extras: MapExtras = { crashes: crashMarks, generation: trainer.generation, ghost: ghost?.pose ?? null };
   try {
     if (view === 'map') {
       renderer.draw(trainer.episode, cfg, simulated, focus, extras);
     } else {
-      renderer3d?.draw(trainer.episode, cfg, simulated, view, focus);
+      renderer3d?.draw(trainer.episode, cfg, simulated, view, focus, ghost);
       if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, focus, extras);
     }
   } catch (error) {

@@ -1,9 +1,9 @@
 import type { Car, Episode } from '../core/simulation';
 import type { Track } from '../core/track';
 import { colors, prepare } from './canvas';
-import { drawArrow, drawCrashMarks, drawStartLine, drsRuns, type MapExtras, type ToScreen } from './mapMarks';
+import { drawArrow, drawCrashMarks, drawGhostMark, drawStartLine, drsRuns, type MapExtras, type ToScreen } from './mapMarks';
 
-/** Whole-lap overview in a corner of the track view, with every car still racing and the car in focus on top. */
+/** Whole-lap overview in a corner of the track view, with every car still racing, the ghost, and the car in focus on top. */
 export class Minimap {
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -64,6 +64,14 @@ export class Minimap {
     for (const car of episode.cars) {
       if (car === focus || car.status !== 'running') continue;
       ctx.fillRect(ox + car.x * scale - 1.5, oy + car.y * scale - 1.5, 3, 3);
+    }
+    // The ghost under the car in focus: where the two meet, the car stays readable.
+    if (extras.ghost) {
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.scale(scale, scale);
+      drawGhostMark(ctx, extras.ghost, 4.5 / scale, 1.5 / scale, colors.ink);
+      ctx.restore();
     }
     ctx.beginPath();
     ctx.arc(ox + focus.x * scale, oy + focus.y * scale, 4.5, 0, Math.PI * 2);

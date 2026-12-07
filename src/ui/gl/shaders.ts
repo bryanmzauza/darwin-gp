@@ -501,8 +501,8 @@ void main() {
   }
 #endif
 
-  // A car out of the race: desaturated, darkened, dulled, its rain light off.
-  if (vState.z > 0.5) {
+  // A car out of the race (state.z 1): desaturated, darkened, dulled, its rain light off.
+  if (vState.z > 0.5 && vState.z < 1.5) {
     float l = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
     albedo = vec3(0.025) + mix(vec3(l), albedo, 0.15) * 0.18;
     rough = max(rough, 0.85);
@@ -510,6 +510,14 @@ void main() {
     ao *= 0.7;
     emit = vec3(0.0);
   }
+#if defined(BODY) || defined(WHEEL)
+  // The ghost car (state.z 2): its livery washed towards white, nothing glowing, see-through.
+  if (vState.z > 1.5) {
+    albedo = mix(albedo, vec3(1.0), 0.45);
+    emit = vec3(0.0);
+    alpha = 0.35;
+  }
+#endif
 
   vec3 L = uSunDir.xyz;
   float NdotL = dot(n, L);

@@ -1,4 +1,5 @@
 import type { SimConfig } from '../../core/config';
+import type { GhostPose } from '../../core/ghost';
 import { isOut, type Car, type Episode } from '../../core/simulation';
 import type { Track } from '../../core/track';
 import type { VehicleParams } from '../../core/vehicle';
@@ -86,10 +87,18 @@ export function carHooks(car: Car, out: CarHooks): CarHooks {
 }
 
 /** Road-wheel angle the physics gives this steering input: full lock when parked, a few degrees at speed. */
-function wheelAngle(car: Car, p: VehicleParams): number {
-  const ratio = car.vx / p.steerSpeedRef;
-  return (car.steer * p.maxSteer) / (1 + ratio * ratio);
+function wheelAngle(steer: number, vx: number, p: VehicleParams): number {
+  const ratio = vx / p.steerSpeedRef;
+  return (steer * p.maxSteer) / (1 + ratio * ratio);
 }
+
+/** How much a camera shutter smears the spokes at `speed` m/s: not at all until 2, a full disc from 10. */
+function wheelBlur(speed: number): number {
+  return Math.min(1, Math.max(0, (speed - 2) / 8));
+}
+
+/** `state.z` of the ghost car's instances; a car's is 0 racing, 1 out of the race (LIT_FRAGMENT reads it). */
+const GHOST_STATE = 2;
 
 const FOCUS_MARK: readonly [number, number, number] = [0.45, 0.27, 0.92];
 const RAY_COLOR: readonly [number, number, number, number] = [0.72, 0.6, 1, 0.9];
@@ -241,9 +250,9 @@ interface CameraShot {
  * covers a square around what the camera is looking at (each camera sets its size, or switches
  * shadows off). The main pass draws the scenery (one static mesh per track), the contact
  * shadows, every car as instanced draws (bodies, then wheels), the marker and sensor rays of the
- * car in focus, and finally the sky behind it all. Cars outside the view (or outside the shadow
- * square) are culled on the CPU before their instances are uploaded, and each car is drawn at the
- * level of detail its size on screen calls for.
+ * car in focus, the sky behind it all, and finally the see-through ghost car. Cars outside the
+ * view (or outside the shadow square) are culled on the CPU before their instances are uploaded,
+ * and each car is drawn at the level of detail its size on screen calls for.
  */
 export class Renderer3D {
   private readonly gl: WebGL2RenderingContext;
@@ -267,6 +276,8 @@ export class Renderer3D {
   /** Instance sets of each pass, indexed by level of detail (0 high, 1 low). */
   private readonly main: InstanceSet[];
   private readonly shadow: InstanceSet[];
+  /** The ghost car alone, at high detail: one instance in a pass of its own. */
+  private readonly ghostSet: InstanceSet;
   private readonly marker: GpuMesh;
   private readonly markerBuffer: WebGLBuffer;
   private readonly markerData = new Float32Array(INSTANCE_FLOATS);
@@ -393,6 +404,7 @@ export class Renderer3D {
     const contact = upload(gl, buildContactQuad());
     this.main = meshes.map((m) => new InstanceSet(gl, m, contact));
     this.shadow = meshes.map((m) => new InstanceSet(gl, m, contact));
+    this.ghostSet = new InstanceSet(gl, meshes[0], contact);
     this.markerBuffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.markerBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.markerData.byteLength, gl.DYNAMIC_DRAW);
@@ -423,8 +435,11 @@ export class Renderer3D {
     this.tvSpot = -1;
   }
 
-  /** `focus` is the car the camera follows and marks: the leader, or a car picked in the timing tower. */
-  draw(episode: Episode, cfg: SimConfig, steps: number, mode: Camera3D, focus: Car): void {
+  /**
+   * `focus` is the car the camera follows and marks: the leader, or a car picked in the timing
+   * tower. `ghost` is the record lap where it stands now, with the id of the car that set it.
+   */
+  draw(episode: Episode, cfg: SimConfig, steps: number, mode: Camera3D, focus: Car, ghost: { pose: GhostPose; carId: number } | null): void {
     const { gl, scene, track } = this;
     if (!scene || !track) return;
 
@@ -489,7 +504,51 @@ export class Renderer3D {
     }
     // Sky last, at the far plane: only the pixels nothing else covered pay for it.
     this.drawSky(shot, width / height);
+    // The ghost after the sky, which would otherwise paint over it wherever it stands against the
+    // sky: the ghost writes no depth.
+    if (ghost) this.drawGhost(ghost.pose, ghost.carId, focus, clearance, cfg.car);
     gl.bindVertexArray(null);
+  }
+
+  /**
+   * The ghost car, see-through and paler (LIT_FRAGMENT, state.z 2), in a pass of its own after the
+   * solid ones. It casts no shadow, neither from the sun nor on contact: it is not really there.
+   * It writes no depth, so whatever it passes in front of still shows through, and it is left out
+   * of the shot by the rule that keeps cars out of the lens, so it never covers the car in focus.
+   */
+  private drawGhost(pose: GhostPose, carId: number, focus: Car, clearance: number, params: VehicleParams): void {
+    if (this.inTheWay(pose, focus, clearance)) return;
+    if (!sphereVisible(this.planes, pose.x, pose.z + 0.5, pose.y, 3.4)) return;
+    const { gl } = this;
+    const set = this.ghostSet;
+    const F = INSTANCE_FLOATS;
+    carMatrix(this.model, pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.roll);
+    set.body.set(this.model, 0);
+    writeState(set.body, 16, liveryOf(carId), 0, GHOST_STATE, 0);
+    // The fronts turn as the car steers. The lap keeps no distance to roll the wheels by: they stay
+    // put, and the spoke blur of a moving car hides it.
+    const steer = wheelAngle(pose.steer, pose.vx, params);
+    this.wheelMatrix(set.front, 0, FRONT_AXLE_X, -FRONT_TRACK_HALF, steer, 0, true);
+    this.wheelMatrix(set.front, F, FRONT_AXLE_X, FRONT_TRACK_HALF, steer, 0, false);
+    this.wheelMatrix(set.rear, 0, REAR_AXLE_X, -REAR_TRACK_HALF, 0, 0, true);
+    this.wheelMatrix(set.rear, F, REAR_AXLE_X, REAR_TRACK_HALF, 0, 0, false);
+    const blur = wheelBlur(pose.vx);
+    for (let k = 0; k < 2; k++) {
+      writeState(set.front, k * F + 16, carId % 3, 0, GHOST_STATE, blur);
+      writeState(set.rear, k * F + 16, carId % 3, 0, GHOST_STATE, blur);
+    }
+    set.count = 1;
+    set.upload();
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.useProgram(this.bodyProgram);
+    set.drawBodies();
+    gl.useProgram(this.wheelProgram);
+    set.drawWheels();
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
 
   /** Pose and state of every car (and of each of its wheels) for this frame. */
@@ -541,12 +600,13 @@ export class Renderer3D {
       // Wheels roll with the distance covered; the fronts turn with the steering. A camera
       // shutter smears the spokes once the car is moving.
       const spin = car.progress / TYRE_RADIUS;
-      const steer = wheelAngle(car, params);
-      const blur = Math.min(1, Math.max(0, (car.speed - 2) / 8));
-      this.wheelMatrix(i * 4, FRONT_AXLE_X, -FRONT_TRACK_HALF, steer, spin, true);
-      this.wheelMatrix(i * 4 + 1, FRONT_AXLE_X, FRONT_TRACK_HALF, steer, spin, false);
-      this.wheelMatrix(i * 4 + 2, REAR_AXLE_X, -REAR_TRACK_HALF, 0, spin, true);
-      this.wheelMatrix(i * 4 + 3, REAR_AXLE_X, REAR_TRACK_HALF, 0, spin, false);
+      const steer = wheelAngle(car.steer, car.vx, params);
+      const blur = wheelBlur(car.speed);
+      const models = this.wheelModels;
+      this.wheelMatrix(models, i * 64, FRONT_AXLE_X, -FRONT_TRACK_HALF, steer, spin, true);
+      this.wheelMatrix(models, i * 64 + 16, FRONT_AXLE_X, FRONT_TRACK_HALF, steer, spin, false);
+      this.wheelMatrix(models, i * 64 + 32, REAR_AXLE_X, -REAR_TRACK_HALF, 0, spin, true);
+      this.wheelMatrix(models, i * 64 + 48, REAR_AXLE_X, REAR_TRACK_HALF, 0, spin, false);
       const compound = car.id % 3;
       const w = this.wheelStates;
       w[i * 8] = w[i * 8 + 4] = compound;
@@ -557,8 +617,8 @@ export class Renderer3D {
     }
   }
 
-  /** Whether a car is within `clearance` of the line from the camera to the car in focus (on the map). */
-  private inTheWay(car: Car, focus: Car, clearance: number): boolean {
+  /** Whether a car (or the ghost) is within `clearance` of the line from the camera to the car in focus (on the map). */
+  private inTheWay(car: { readonly x: number; readonly y: number }, focus: Car, clearance: number): boolean {
     if (clearance <= 0) return false;
     const ex = this.eye[0];
     const ez = this.eye[2];
@@ -570,10 +630,10 @@ export class Renderer3D {
   }
 
   /**
-   * World matrix of wheel `slot` (car × 4 + wheel): the wheel mesh has its outer face towards +z,
-   * so left-hand wheels are turned round (and spin the other way in their own frame).
+   * World matrix of a wheel, written into `out` at `offset`: the wheel mesh has its outer face
+   * towards +z, so left-hand wheels are turned round (and spin the other way in their own frame).
    */
-  private wheelMatrix(slot: number, x: number, z: number, steer: number, spin: number, left: boolean): void {
+  private wheelMatrix(out: Float32Array, offset: number, x: number, z: number, steer: number, spin: number, left: boolean): void {
     const cs = Math.cos(steer);
     const ss = Math.sin(steer);
     const phi = left ? spin : -spin;
@@ -599,7 +659,7 @@ export class Renderer3D {
     l[15] = 1;
     // this.model still holds the matrix of the car this wheel belongs to.
     multiply(this.wheel, this.model, l);
-    this.wheelModels.set(this.wheel, slot * 16);
+    out.set(this.wheel, offset);
   }
 
   /** Copies the cars that pass the frustum test into the instance sets of a pass and uploads them. */
@@ -877,4 +937,12 @@ function wrapAngle(a: number): number {
 
 function copy(dst: Float32Array, at: number, src: Float32Array, from: number, count: number): void {
   for (let k = 0; k < count; k++) dst[at + k] = src[from + k];
+}
+
+/** The four floats of an instance's state (location 8), written at `at`. */
+function writeState(dst: Float32Array, at: number, x: number, y: number, z: number, w: number): void {
+  dst[at] = x;
+  dst[at + 1] = y;
+  dst[at + 2] = z;
+  dst[at + 3] = w;
 }

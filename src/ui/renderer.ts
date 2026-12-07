@@ -2,7 +2,7 @@ import type { SimConfig } from '../core/config';
 import { isOut, type Car, type Episode } from '../core/simulation';
 import type { Track } from '../core/track';
 import { colors, prepare } from './canvas';
-import { drawArrow, drawCrashMarks, drawDrsLabels, drawStartLine, drsPath, type MapExtras, type ToScreen } from './mapMarks';
+import { drawArrow, drawCrashMarks, drawDrsLabels, drawGhostMark, drawStartLine, drsPath, type MapExtras, type ToScreen } from './mapMarks';
 
 export type CameraMode = 'follow' | 'overview';
 
@@ -71,7 +71,7 @@ export class TrackRenderer {
    * @param steps physics steps simulated since the last frame; the camera catches up faster
    *              when the simulation is fast-forwarding, so the car in focus never leaves the picture.
    * @param focus the car drawn on top with its sensors: the leader, or a car picked in the timing tower.
-   * @param extras what is drawn besides the race now running: where cars crashed lately.
+   * @param extras what is drawn besides the race now running: where cars crashed lately, and the ghost.
    */
   draw(episode: Episode, cfg: SimConfig, steps: number, focus: Car, extras: MapExtras): void {
     const track = this.track;
@@ -205,6 +205,8 @@ export class TrackRenderer {
         else this.drawCar(ctx, car, cfg, 'rgba(244, 245, 240, 0.82)', null);
       }
     }
+    // The ghost as a ring a few pixels across at any zoom, under the car in focus.
+    if (extras.ghost) drawGhostMark(ctx, extras.ghost, 4.5 * px, 1.5 * px, colors.paper);
     if (!isOut(focus)) {
       this.drawRays(ctx, focus, cfg);
       if (small) this.drawDot(ctx, focus, 4.5 * px, colors.purpleOnAsphalt, colors.paper, px);

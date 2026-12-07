@@ -1,3 +1,4 @@
+import type { GhostPose } from '../core/ghost';
 import type { Track } from '../core/track';
 import { colors, FONT } from './canvas';
 import type { CrashMarks } from './crashMarks';
@@ -11,6 +12,20 @@ export interface MapExtras {
   crashes: CrashMarks;
   /** The generation racing now: the marks age from it. */
   generation: number;
+  /** Where the ghost car is now; null while there is none to show. */
+  ghost: GhostPose | null;
+}
+
+/**
+ * The ghost car as a hollow ring, so the car in focus drawn over it stays readable. Drawn in map
+ * coordinates through the context's current transform, so `radius` and `width` are in map units.
+ */
+export function drawGhostMark(ctx: CanvasRenderingContext2D, ghost: GhostPose, radius: number, width: number, stroke: string): void {
+  ctx.beginPath();
+  ctx.arc(ghost.x, ghost.y, radius, 0, Math.PI * 2);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
 }
 
 /**
