@@ -21,5 +21,11 @@
  * `npm run golden -- --write` to record the race again. The command refuses to record a different
  * race under the same version, so the two never part: a driver saved with this version is a
  * driver of exactly this simulator. Version 1 is everything before this file existed.
+ *
+ * The change may leave the stored driver unable to finish (last-bit changes to the maths alone have
+ * done it), and then the command stops with "must finish the race". Record another driver instead,
+ * one that finishes both laps alone: `npm run golden -- --write --genome <file>`, where the file
+ * holds the JSON { trackId, origin, genome }, `genome` being the base64 of its float32 weights,
+ * least significant byte first, and `trackId` the circuit it finishes on.
  */
 export const BRAIN_VERSION = '2';

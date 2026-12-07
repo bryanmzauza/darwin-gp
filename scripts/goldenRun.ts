@@ -138,7 +138,9 @@ export interface GoldenFixture {
 /** Runs the golden race today. Only a driver that finishes it pins the whole race. */
 export function measureFixture(genome: string, trackId: string, origin: string): GoldenFixture {
   const run = goldenRun(genomeFromBase64(genome), trackId);
-  if (run.status !== 'finished') throw new Error(`the golden driver must finish the race: ${run.status} after ${run.steps} steps`);
+  if (run.status !== 'finished') {
+    throw new Error(`the golden driver must finish the race: ${run.status} after ${run.steps} steps; record one that finishes both laps alone with npm run golden -- --write --genome <file>`);
+  }
   const tracks = Object.fromEntries(GOLDEN_TRACKS.map((id) => [id, trackHash(trackById(id))]));
   const reference = Object.fromEntries(circuits.map((circuit) => [circuit.id, referenceHash(circuit.id)]));
   return { brainVersion: BRAIN_VERSION, trackId, origin, steps: run.steps, distance: run.distance, laps: run.laps, hash: run.hash, tracks, reference, genome };
