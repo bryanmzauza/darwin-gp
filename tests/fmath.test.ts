@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { atan, atan2, cos, exp, hypot, log, pow, sin, tan } from '../src/core/fmath';
+import { atan, atan2, cos, exp, hypot, log, pow, sin, sincos, tan } from '../src/core/fmath';
 
 const POINTS = 200_000;
 const LIMIT = 1e-12;
@@ -142,5 +142,22 @@ describe('deterministic maths', () => {
     for (const x of [2e6, -2e6, 1e9, 1e15, 1e22, 1e300, -1e300]) {
       for (const value of [sin(x), cos(x)]) assert.ok(value >= -1 && value <= 1, `${x}: ${value}`);
     }
+  });
+
+  it('sincos gives the very bits of sin and cos', () => {
+    const out = new Float64Array(2);
+    const check = (x: number) => {
+      sincos(x, out);
+      // Object.is, not ===: −0 must come back as −0, and NaN as NaN.
+      if (!Object.is(out[0], sin(x)) || !Object.is(out[1], cos(x))) {
+        assert.fail(`sincos(${show(x)}) gives ${show(out[0])}, ${show(out[1])}; sin and cos give ${show(sin(x))}, ${show(cos(x))}`);
+      }
+    };
+    for (const [from, to] of [[-64, 64], [-1e6, 1e6]] as const) {
+      for (let i = 0; i < POINTS; i++) check(from + ((to - from) * i) / (POINTS - 1));
+    }
+    // The sixteen values of the NaN and infinities test, the huge ones included: whatever sin and cos
+    // answer there, sincos must answer too.
+    for (const x of [NaN, Infinity, -Infinity, 0, -0, 1, -1, 2, -2, 0.5, -0.5, 3, -3, 1e300, -1e300, 5e-324]) check(x);
   });
 });

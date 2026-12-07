@@ -1,4 +1,4 @@
-import { atan, cos, sin, tan } from './fmath';
+import { atan, sin, sincos, tan } from './fmath';
 
 /**
  * Vehicle dynamics of a Formula 1 car: a planar "bicycle" model (front and rear axle) driving on a
@@ -316,6 +316,9 @@ function brakeBite(temp: number): number {
 /** Trigonometry of the last road surface seen: every sub-step of a control step reuses it. */
 const tilt = { grade: 0, bank: 0, cosGrade: 1, sinGrade: 0, cosBank: 1, sinBank: 0 };
 
+/** Sine and cosine of one angle from `sincos`, copied out before the next angle overwrites them. */
+const pair = new Float64Array(2);
+
 /**
  * Advances the car by `dt` seconds with the given pedal (-1 full brake … +1 full throttle).
  * `drsZone` says whether the rules allow the rear wing to open here.
@@ -358,10 +361,12 @@ export function stepVehicle(
   if (env.grade !== tilt.grade || env.bank !== tilt.bank) {
     tilt.grade = env.grade;
     tilt.bank = env.bank;
-    tilt.cosGrade = cos(env.grade);
-    tilt.sinGrade = sin(env.grade);
-    tilt.cosBank = cos(env.bank);
-    tilt.sinBank = sin(env.bank);
+    sincos(env.grade, pair);
+    tilt.cosGrade = pair[1];
+    tilt.sinGrade = pair[0];
+    sincos(env.bank, pair);
+    tilt.cosBank = pair[1];
+    tilt.sinBank = pair[0];
   }
   const { cosGrade, sinGrade, cosBank, sinBank } = tilt;
 
@@ -490,8 +495,9 @@ export function stepVehicle(
   const gLeft = -g * sinBank * cosGrade; // a surface that is higher on the left pushes the car right
   const gxWorld = gAlong * env.tx + gLeft * env.ty; // track left normal = (ty, −tx)
   const gyWorld = gAlong * env.ty - gLeft * env.tx;
-  const cosH = cos(s.heading);
-  const sinH = sin(s.heading);
+  sincos(s.heading, pair);
+  const cosH = pair[1];
+  const sinH = pair[0];
   const gBodyX = gxWorld * cosH + gyWorld * sinH;
   const gBodyY = -gxWorld * sinH + gyWorld * cosH;
 
@@ -502,8 +508,9 @@ export function stepVehicle(
   const resistY = speed > 0.01 ? (resistance * vy) / speed : 0;
 
   // The front tyre forces rotate with the steered wheels.
-  const cosD = cos(delta);
-  const sinD = sin(delta);
+  sincos(delta, pair);
+  const cosD = pair[1];
+  const sinD = pair[0];
   const tyreX = fxFront * cosD - fyFront * sinD + fxRear;
   const tyreY = fxFront * sinD + fyFront * cosD + fyRear;
   const forceX = tyreX - resistX + mass * gBodyX;

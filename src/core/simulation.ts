@@ -1,5 +1,5 @@
 import { defaultConfig, type SimConfig } from './config';
-import { atan2, cos, sin, tan } from './fmath';
+import { atan2, cos, sin, sincos, tan } from './fmath';
 import { forward, type NetShape } from './network';
 import { project, sampleRoad, type Projection, type RoadSample, type Track } from './track';
 import { createVehicle, stepVehicle, tyreCondition, type VehicleState } from './vehicle';
@@ -180,6 +180,8 @@ export class Episode {
   private readonly centreSq: Float64Array;
   private readonly map: Float32Array[];
   private readonly cosSpin: number;
+  /** Sine and cosine of a car's heading from `sincos`, used up before the next call overwrites them. */
+  private readonly headingPair = new Float64Array(2);
   private readonly scratch: Projection = { index: 0, seg: 0, u: 0, s: 0, lateral: 0 };
   private readonly road: RoadSample = { tx: 1, ty: 0, z: 0, grade: 0, bank: 0, vcurv: 0 };
 
@@ -256,20 +258,26 @@ export class Episode {
     const nMap = map.length;
     const limit = track.halfWidth - cfg.carWidth / 2;
     const target = cfg.targetLaps * track.length;
+    const headingPair = this.headingPair;
     let finished = false;
 
     for (const car of this.cars) {
       if (car.status !== 'running') continue;
       const inputs = car.inputs;
+      // Nothing turns the car until the physics below, so the rays and the angle to the road share
+      // one sine and cosine of its heading.
+      sincos(car.heading, headingPair);
+      const cosHeading = headingPair[1];
+      const sinHeading = headingPair[0];
 
       // Sense: distance to the walls along each ray…
-      this.castRays(car);
+      this.castRays(car, cosHeading, sinHeading);
       let k = nRays;
       // …where the car sits across the road (−1 at the left edge, +1 at the right) and the sine of
       // the angle between its heading and the road (positive pointing right). The rays only give
       // these indirectly, and in a corner, where the walls curve away, not at all…
       inputs[k++] = -car.lateral / track.halfWidth;
-      inputs[k++] = this.headingToRoad(car);
+      inputs[k++] = this.headingToRoad(car, cosHeading, sinHeading);
       // …what the driver feels through the seat and the wheel, which an inertial unit measures too
       // (`ax` and `ay` are its accelerometer: tyres and air, without gravity)…
       inputs[k++] = car.vx / cfg.speedScale;
@@ -330,10 +338,12 @@ export class Episode {
         if (car.lastLap < car.bestLap) car.bestLap = car.lastLap;
       }
 
-      // Has the race ended for this car?
+      // Has the race ended for this car? The physics has turned it since the pair above was taken,
+      // so its heading gets a new one.
+      sincos(car.heading, headingPair);
       if (Math.abs(car.lateral) > limit) {
         car.status = 'crashed';
-      } else if (cos(car.heading) * road.tx + sin(car.heading) * road.ty < this.cosSpin) {
+      } else if (headingPair[1] * road.tx + headingPair[0] * road.ty < this.cosSpin) {
         car.status = 'spun';
       } else if (car.progress >= target) {
         car.status = 'finished';
@@ -357,8 +367,11 @@ export class Episode {
     }
   }
 
-  /** Sine of the angle from the road's direction to the car's heading; positive turns right. */
-  private headingToRoad(car: Car): number {
+  /**
+   * Sine of the angle from the road's direction to the car's heading, whose cosine and sine the
+   * caller passes in; positive turns right.
+   */
+  private headingToRoad(car: Car, cosHeading: number, sinHeading: number): number {
     const { tx, ty, n } = this.track;
     const a = car.seg;
     const b = a + 1 === n ? 0 : a + 1;
@@ -366,21 +379,19 @@ export class Episode {
     const x = tx[a] + (tx[b] - tx[a]) * car.u;
     const y = ty[a] + (ty[b] - ty[a]) * car.u;
     const norm = Math.sqrt(x * x + y * y) || 1;
-    return (sin(car.heading) * x - cos(car.heading) * y) / norm;
+    return (sinHeading * x - cosHeading * y) / norm;
   }
 
   /**
    * Distance to the walls along each of the car's rays, as a fraction of the ray's range. It is
    * the test of `castRay` done for the whole fan at once: a ray pointing down the road only
    * searches ahead, one pointing back only behind, and the wall vertices around the car are
-   * measured once for every ray.
+   * measured once for every ray. The caller passes in the cosine and sine of the car's heading.
    */
-  private castRays(car: Car): void {
+  private castRays(car: Car, cosHeading: number, sinHeading: number): void {
     const { track, cfg, rayX, rayY, rayFrom, rayTo, wallLX, wallLY, wallRX, wallRY, centreSq } = this;
     const { n, cx, cy, lx, ly, rx, ry } = track;
     const nRays = rayX.length;
-    const cosHeading = cos(car.heading);
-    const sinHeading = sin(car.heading);
     const alongX = track.tx[car.index];
     const alongY = track.ty[car.index];
     let first = 0;

@@ -16,10 +16,12 @@
  * That order is part of the result: rewriting an expression into an equivalent one, such as
  * (a + b) + c into a + (b + c), changes the last bits and with them every result recorded before.
  *
- * Over the ranges the project feeds them, these stay within 4e-15 of Math (tests/fmath.test.ts holds
- * them to 1e-12). Series coefficients are written as divisions evaluated when the module loads, so
- * there is no long decimal to check; every other literal has at most 17 significant digits or is an
- * integer divided by a power of two.
+ * Over the ranges the project feeds them, these stay within 4e-15 of Math: in absolute terms for sin,
+ * cos, atan, log and tan up to ±1.5, in relative terms for exp, pow and hypot, and for tan all the
+ * way out to its poles, where the Cauchy draw reaches and tan itself runs into the billions
+ * (tests/fmath.test.ts holds them to 1e-12). Series coefficients are written as divisions evaluated
+ * when the module loads, so there is no long decimal to check; every other literal has at most 17
+ * significant digits or is an integer divided by a power of two.
  */
 
 /** The double nearest π (the same value as Math.PI). */
@@ -89,7 +91,11 @@ function cosKernel(r: number): number {
   return 1 + (z * (C2 + w * (C6 + w * (C10 + w * C14))) + w * (C4 + w * (C8 + w * C12)));
 }
 
-/** What `reduce` leaves of its angle, in [−π/4, π/4] or a hair more. Read right after the call. */
+/**
+ * What `reduce` leaves of its angle, in [−π/4, π/4] or a hair more. `reduce` is its only writer, and
+ * nothing may run between a call to `reduce` and the read of `reduced` that follows it: every reader
+ * (sin, cos, tan, sincos) copies it on the very next line.
+ */
 let reduced = 0;
 
 /**
@@ -116,6 +122,36 @@ export function cos(x: number): number {
   const quadrant = reduce(x);
   const r = reduced;
   return quadrant === 0 ? cosKernel(r) : quadrant === 1 ? -sinKernel(r) : quadrant === 2 ? -cosKernel(r) : sinKernel(r);
+}
+
+/**
+ * sin(x) into out[0] and cos(x) into out[1], for the price of one reduction. The two come out of the
+ * same reduction, the same kernels and the same signs as sin and cos, so they are those very bits
+ * (tests/fmath.test.ts checks): a caller may take either route without changing a result.
+ */
+export function sincos(x: number, out: Float64Array): void {
+  if (x <= QUARTER_PI && x >= -QUARTER_PI) {
+    out[0] = sinKernel(x);
+    out[1] = cosKernel(x);
+    return;
+  }
+  const quadrant = reduce(x);
+  const r = reduced;
+  const s = sinKernel(r);
+  const c = cosKernel(r);
+  if (quadrant === 0) {
+    out[0] = s;
+    out[1] = c;
+  } else if (quadrant === 1) {
+    out[0] = c;
+    out[1] = -s;
+  } else if (quadrant === 2) {
+    out[0] = -s;
+    out[1] = -c;
+  } else {
+    out[0] = -c;
+    out[1] = s;
+  }
 }
 
 export function tan(x: number): number {
