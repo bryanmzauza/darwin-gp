@@ -15,7 +15,8 @@
  *
  *   npm run bench -- --track interlagos,spa --seeds 5 --generations 300 --algorithms es --full
  *
- * `--json <file>` also writes the arguments and every run's outcome.
+ * `--json <file>` also writes the arguments and every run's outcome. On Windows give a path relative
+ * to the project: npm mangles an absolute path with spaces, even in quotes.
  *
  *   npm run bench -- --timing [--generations 300] [--algorithms genetic]
  *
@@ -90,6 +91,15 @@ async function compare(option: (name: string, fallback: string) => string): Prom
   const workers = Math.max(1, Number(option('workers', String(availableParallelism() - 1))));
   const full = process.argv.includes('--full');
   const json = option('json', '');
+  // Written only after all the training, so a bad path would throw that work away: try it now.
+  if (json) {
+    try {
+      writeFileSync(json, '');
+    } catch (error) {
+      console.error(`cannot write --json ${json}: ${(error as Error).message}`);
+      process.exit(1);
+    }
+  }
 
   const tasks: Task[] = [];
   for (const track of tracks) {
