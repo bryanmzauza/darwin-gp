@@ -9,10 +9,14 @@
  *  - the circuits, a re-import included, and how a track is built from them;
  *  - the lap rule: where the line is, what counts as a lap, when a car is out;
  *  - src/core/fmath.ts, and the order of the operations anywhere in the simulator, since rewriting
- *    an expression into an equivalent one changes the last bits, and the race with them.
+ *    an expression into an equivalent one changes the last bits, and the race with them;
+ *  - the reference driver, src/core/referenceDriver.ts: no genome reads it, but its laps are the
+ *    yardstick the evolved drivers are timed against, and the golden fixture pins them.
  *
  * tests/golden.test.ts drives one stored driver and checks every step of its race, and every built
- * circuit, bit for bit, so such a change makes it fail; one it happens to miss counts all the same.
+ * circuit, bit for bit; tests/golden-reference.test.ts drives the reference driver three laps on
+ * each circuit and checks every bit of how they end, the car included. Such a change makes them
+ * fail; one they happen to miss counts all the same.
  * Either way, all in the same commit: change the code, change the version below, and run
  * `npm run golden -- --write` to record the race again. The command refuses to record a different
  * race under the same version, so the two never part: a driver saved with this version is a

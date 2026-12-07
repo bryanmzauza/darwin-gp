@@ -3,10 +3,12 @@
  * Pure (no Node, no DOM), so the test, the `golden` script and a browser page all run the same code.
  *
  * What it pins is the simulator, not the driver: tests/golden.test.ts runs the race again and wants
- * every step of it, and every built circuit, to come out with the very same bits. See
+ * every step of it, and every built circuit, to come out with the very same bits, and
+ * tests/golden-reference.test.ts wants the same of the reference driver's laps. See
  * src/core/version.ts for what to do when they do not.
  */
 import { defaultConfig } from '../src/core/config';
+import { referenceDrive } from '../src/core/referenceDriver';
 import { Episode, type CarStatus } from '../src/core/simulation';
 import type { Track } from '../src/core/track';
 import { circuits, trackById } from '../src/core/tracks';
@@ -77,6 +79,39 @@ export function trackHash(track: Track): string {
   return hex(hash);
 }
 
+/** A NaN's bits may differ from one engine to another, so every NaN is hashed as this one value. */
+const NAN_STAND_IN = -2;
+
+/**
+ * `hash` carried on over every number reachable from `value`: plain objects by sorted key, arrays
+ * and typed arrays in order, null as −1, booleans as 0 or 1; strings are skipped.
+ */
+function hashAll(hash: number, value: unknown): number {
+  if (value === null) return fnv1a(hash, -1);
+  if (typeof value === 'number') return fnv1a(hash, value === value ? value : NAN_STAND_IN);
+  if (typeof value === 'boolean') return fnv1a(hash, value ? 1 : 0);
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    const list = value as ArrayLike<unknown>;
+    for (let i = 0; i < list.length; i++) hash = hashAll(hash, list[i]);
+    return hash;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    for (const key of Object.keys(record).sort()) hash = hashAll(hash, record[key]);
+  }
+  return hash;
+}
+
+/**
+ * The reference driver's three laps on a circuit, hashed down to every bit of how they end, the car
+ * included. The golden driver never reaches top gear or hot tyres on its one circuit; this one
+ * drives all twelve near the limit. Sorted keys take in a field added later on their own, as they
+ * should: more car state is a change in the physics.
+ */
+export function referenceHash(trackId: string): string {
+  return hex(hashAll(FNV_OFFSET, referenceDrive(trackById(trackId), defaultConfig, 3)));
+}
+
 /**
  * The twelve circuits and one procedural track. The golden race only goes round one circuit; the
  * others would change unseen without their own hash.
@@ -94,6 +129,8 @@ export interface GoldenFixture {
   hash: string;
   /** trackHash of every one of GOLDEN_TRACKS, by id. */
   tracks: Record<string, string>;
+  /** referenceHash of every circuit, by id. */
+  reference: Record<string, string>;
   /** The driver, as genomeFromBase64 reads it. */
   genome: string;
 }
@@ -103,17 +140,22 @@ export function measureFixture(genome: string, trackId: string, origin: string):
   const run = goldenRun(genomeFromBase64(genome), trackId);
   if (run.status !== 'finished') throw new Error(`the golden driver must finish the race: ${run.status} after ${run.steps} steps`);
   const tracks = Object.fromEntries(GOLDEN_TRACKS.map((id) => [id, trackHash(trackById(id))]));
-  return { brainVersion: BRAIN_VERSION, trackId, origin, steps: run.steps, distance: run.distance, laps: run.laps, hash: run.hash, tracks, genome };
+  const reference = Object.fromEntries(circuits.map((circuit) => [circuit.id, referenceHash(circuit.id)]));
+  return { brainVersion: BRAIN_VERSION, trackId, origin, steps: run.steps, distance: run.distance, laps: run.laps, hash: run.hash, tracks, reference, genome };
 }
 
-/** What `--write` may store: a changed race or circuit only together with a new BRAIN_VERSION. */
+/** Whether two fixtures record the same race: everything but the description counts. */
+export function sameFixture(a: GoldenFixture, b: GoldenFixture): boolean {
+  return JSON.stringify({ ...a, origin: '' }) === JSON.stringify({ ...b, origin: '' });
+}
+
+/** What `--write` may store: a changed race, circuit or reference lap only together with a new BRAIN_VERSION. */
 export function nextFixture(previous: GoldenFixture | null, measured: GoldenFixture): GoldenFixture {
   if (!previous) return measured;
   // The description is the only thing that may change on its own; everything else is the race.
-  const same = JSON.stringify({ ...previous, origin: '' }) === JSON.stringify({ ...measured, origin: '' });
-  if (same) return previous;
+  if (sameFixture(previous, measured)) return previous;
   if (previous.brainVersion === measured.brainVersion) {
-    throw new Error(`the race or a circuit changed but BRAIN_VERSION is still '${measured.brainVersion}': change it in src/core/version.ts, then record again`);
+    throw new Error(`the race, a circuit or the reference laps changed but BRAIN_VERSION is still '${measured.brainVersion}': change it in src/core/version.ts, then record again`);
   }
   return measured;
 }

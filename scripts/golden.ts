@@ -1,16 +1,17 @@
 /**
- * The golden race of tests/golden.test.ts.
+ * The golden race of tests/golden.test.ts, with the circuits' hashes and the reference driver's
+ * laps of tests/golden-reference.test.ts.
  *
  *   npm run golden                              compares today's race with the stored one
  *   npm run golden -- --write                   stores it again (needs a new BRAIN_VERSION if it changed)
  *   npm run golden -- --write --genome <file>   starts from another driver: { trackId, genome, origin }
  *
- * The test only reads tests/fixtures/golden.json; this is the one thing that writes it.
+ * The tests only read tests/fixtures/golden.json; this is the one thing that writes it.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { measureFixture, nextFixture, type GoldenFixture } from './goldenRun';
+import { measureFixture, nextFixture, sameFixture, type GoldenFixture } from './goldenRun';
 
 const path = fileURLToPath(new URL('../tests/fixtures/golden.json', import.meta.url));
 const args = process.argv.slice(2);
@@ -54,7 +55,6 @@ if (write) {
   writeFileSync(path, JSON.stringify(stored, null, 2) + '\n');
   console.log(`written to ${path}`);
 } else {
-  const same = previous !== null && JSON.stringify({ ...previous, origin: '' }) === JSON.stringify({ ...measured, origin: '' });
-  if (!same) fail('DIFFERENT from the stored race');
+  if (previous === null || !sameFixture(previous, measured)) fail('DIFFERENT from the stored race');
   console.log('same as the stored race');
 }
