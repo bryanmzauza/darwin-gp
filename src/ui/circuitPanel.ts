@@ -1,6 +1,7 @@
 import type { Track } from '../core/track';
 import { decimal, formatLap } from './canvas';
 import { flag } from './flags';
+import { countryName, t, trackName, type TextKey } from './i18n';
 
 const km = (metres: number, digits: number) => `${decimal(metres / 1000, digits)} km`;
 
@@ -68,12 +69,20 @@ export class CircuitPanel {
     this.setOpen(false);
   }
 
+  /** Builds the chooser, the list and the card again, in the page's current language. */
+  refresh(): void {
+    if (!this.current) return;
+    this.renderButton();
+    this.renderList();
+    this.renderCard();
+  }
+
   private renderButton(): void {
     const track = this.current!;
     const info = track.info;
     this.button.replaceChildren(
-      flag(info?.countryCode, info?.country ?? 'pista sorteada'),
-      element('span', 'picker-name', track.name),
+      flag(info?.countryCode, countryName(info?.countryCode)),
+      element('span', 'picker-name', trackName(track)),
       element('span', 'picker-km', km(track.length, 2)),
       element('span', 'picker-chevron'),
     );
@@ -85,8 +94,8 @@ export class CircuitPanel {
       button.type = 'button';
       button.setAttribute('aria-current', String(track === this.current));
       button.append(
-        flag(track.info?.countryCode, track.info?.country ?? 'pista sorteada'),
-        element('span', 'picker-name', track.name),
+        flag(track.info?.countryCode, countryName(track.info?.countryCode)),
+        element('span', 'picker-name', trackName(track)),
         element('span', 'picker-km', km(track.length, 2)),
       );
       button.addEventListener('click', () => {
@@ -97,11 +106,11 @@ export class CircuitPanel {
       li.append(button);
       return li;
     };
-    const real = this.tracks.filter((t) => t.info);
-    const drawn = this.tracks.filter((t) => !t.info);
-    const groups: Array<[string, Track[]]> = [
-      ['Circuitos reais', real],
-      ['Pistas sorteadas', drawn],
+    const real = this.tracks.filter((track) => track.info);
+    const drawn = this.tracks.filter((track) => !track.info);
+    const groups: Array<[TextKey, Track[]]> = [
+      ['circuit.real', real],
+      ['circuit.drawn', drawn],
     ];
     this.list.replaceChildren(
       ...groups
@@ -109,7 +118,7 @@ export class CircuitPanel {
         .flatMap(([title, tracks]) => {
           const list = element('ul');
           list.append(...tracks.map(item));
-          return [element('p', 'picker-group', title), list];
+          return [element('p', 'picker-group', t(title)), list];
         }),
     );
   }
@@ -117,20 +126,24 @@ export class CircuitPanel {
   private renderCard(): void {
     const track = this.current!;
     const info = track.info;
-    const stats: Array<[string, string]> = [
-      ['Extensão', km(track.length, 3)],
-      ['Desnível', `${Math.round(track.maxZ - track.minZ)} m`],
-      ['DRS', `${drsZones(track)} ${drsZones(track) === 1 ? 'zona' : 'zonas'}`],
+    const zones = drsZones(track);
+    const stats: Array<[TextKey, string]> = [
+      ['circuit.length', km(track.length, 3)],
+      ['circuit.relief', `${Math.round(track.maxZ - track.minZ)} m`],
+      ['circuit.drs', t(zones === 1 ? 'circuit.zone' : 'circuit.zones', { n: zones })],
     ];
     if (info) {
-      stats.splice(1, 0, ['Curvas', String(info.turns)]);
-      stats.push(['Sentido', info.direction === 'clockwise' ? 'horário' : 'anti-horário'], ['Largura', `${info.width} m`]);
+      stats.splice(1, 0, ['circuit.turns', String(info.turns)]);
+      stats.push(
+        ['circuit.direction', t(info.direction === 'clockwise' ? 'circuit.clockwise' : 'circuit.anticlockwise')],
+        ['circuit.width', `${info.width} m`],
+      );
     }
-    const meta = element('p', 'circuit-meta', info ? info.country : 'Pista inventada pelo gerador: relevo, compensação e às vezes uma curva invertida.');
+    const meta = element('p', 'circuit-meta', info ? countryName(info.countryCode) : t('circuit.generated'));
     const grid = element('dl', 'circuit-stats');
     for (const [term, value] of stats) {
       const cell = element('div');
-      cell.append(element('dt', '', term), element('dd', '', value));
+      cell.append(element('dt', '', t(term)), element('dd', '', value));
       grid.append(cell);
     }
     this.card.replaceChildren(meta, grid);
@@ -150,7 +163,7 @@ export class CircuitPanel {
       this.bar = element('span');
       bar.append(this.bar);
       this.gap = element('p', 'versus-gap');
-      versus.append(row('Melhor volta dos pilotos', this.best), row('Pole de referência (aprox.)', pole), bar, this.gap);
+      versus.append(row(t('circuit.bestLap'), this.best), row(t('circuit.pole'), pole), bar, this.gap);
       this.card.append(versus);
     }
   }
@@ -161,8 +174,8 @@ export class CircuitPanel {
     if (!pole || !this.best || !this.gap || !this.bar || lap === this.lastBest) return;
     this.lastBest = lap;
     if (lap === null) {
-      this.best.textContent = 'sem volta';
-      this.gap.textContent = 'Nenhum piloto completou uma volta ainda.';
+      this.best.textContent = t('stat.noLap');
+      this.gap.textContent = t('circuit.noLapYet');
       this.bar.style.width = '0';
       return;
     }
@@ -170,8 +183,8 @@ export class CircuitPanel {
     this.best.textContent = formatLap(lap);
     this.gap.textContent =
       gap > 0
-        ? `${decimal(gap, 2)} s mais lenta que a pole (+${decimal((gap / pole) * 100, 0)}%)`
-        : `${decimal(-gap, 2)} s mais rápida que a pole`;
+        ? t('circuit.slower', { gap: decimal(gap, 2), share: decimal((gap / pole) * 100, 0) })
+        : t('circuit.faster', { gap: decimal(-gap, 2) });
     this.bar.style.width = `${Math.min(100, (pole / lap) * 100).toFixed(1)}%`;
   }
 }

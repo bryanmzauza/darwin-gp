@@ -1,4 +1,5 @@
 import { LIVERIES, liveryOf } from './gl/liveries';
+import { getLang, t } from './i18n';
 
 export const FONT = "'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif";
 
@@ -57,9 +58,16 @@ export function formatLap(seconds: number): string {
   return minutes > 0 ? `${minutes}:${rest.toFixed(2).padStart(5, '0')}` : `${rest.toFixed(2)} s`;
 }
 
-/** A number with a Brazilian decimal comma: 3,2. */
+/** A number with the page language's decimal mark: 3,2 in Portuguese, 3.2 in English. */
 export function decimal(value: number, digits: number): string {
-  return value.toFixed(digits).replace('.', ',');
+  const text = value.toFixed(digits);
+  return getLang() === 'pt' ? text.replace('.', ',') : text;
+}
+
+/** The steering wheel in words: straight, or how far and which way ("21% right"). */
+export function steerText(steer: number): string {
+  if (Math.abs(steer) < 0.03) return t('steer.straight');
+  return t(steer > 0 ? 'steer.right' : 'steer.left', { n: Math.round(Math.abs(steer) * 100) });
 }
 
 type RGB = readonly [number, number, number];

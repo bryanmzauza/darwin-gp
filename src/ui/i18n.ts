@@ -1,0 +1,561 @@
+import type { Track } from '../core/track';
+import { readItem, writeItem } from './storage';
+
+/**
+ * Every piece of interface text, in Portuguese and in English, and the page's current language.
+ * The page switches language live: whatever is drawn every frame reads `t()` as it draws, and
+ * whatever is built once listens to `onLangChange` and builds itself again.
+ *
+ * Nothing here touches `document`, `location` or `navigator` when the module loads, so the tests
+ * can import it in Node.
+ */
+
+export type Lang = 'pt' | 'en';
+
+/** Where the chosen language is remembered between visits. */
+const STORAGE_KEY = 'darwin-gp:lang';
+const HTML_LANG: Record<Lang, string> = { pt: 'pt-BR', en: 'en' };
+
+export const pt = {
+  // Header
+  'header.tagline': 'Carros de Fórmula 1 aprendendo a pilotar em circuitos reais, por seleção natural. Nenhum gradiente é calculado.',
+  'stat.generation': 'Geração',
+  'stat.running': 'Na pista',
+  'stat.lap': 'Melhor volta',
+  'stat.record': 'Recorde',
+  'stat.noLap': 'sem volta',
+  'stat.runningValue': '{n} de {total}',
+  'lang.aria': 'Idioma',
+  'lang.pt': 'Português',
+  'lang.en': 'Inglês',
+
+  // Track view, network, telemetry (accessible names)
+  'view.aria3d': 'Vista 3D do circuito com os carros da geração atual',
+  'view.ariaMap': 'Mapa do circuito com os carros da geração atual',
+  'view.ariaMinimap': 'Mapa da volta inteira',
+  'view.camera': 'Câmera',
+  'view.chase': 'Perseguição',
+  'view.tv': 'TV',
+  'view.onboard': 'Onboard',
+  'view.aerial': 'Aérea',
+  'view.map': 'Mapa',
+  'brain.aria': 'Rede neural do líder: o que cada sensor está dizendo e o que ela decide',
+  'dash.aria': 'Telemetria do líder: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
+
+  // Circuit chooser and card
+  'circuit.heading': 'Circuito',
+  'circuit.change': 'Trocar de circuito',
+  'circuit.newTrack': 'Sortear pista',
+  'circuit.real': 'Circuitos reais',
+  'circuit.drawn': 'Pistas sorteadas',
+  'circuit.generated': 'Pista inventada pelo gerador: relevo, compensação e às vezes uma curva invertida.',
+  'circuit.length': 'Extensão',
+  'circuit.turns': 'Curvas',
+  'circuit.relief': 'Desnível',
+  'circuit.drs': 'DRS',
+  'circuit.zone': '{n} zona',
+  'circuit.zones': '{n} zonas',
+  'circuit.direction': 'Sentido',
+  'circuit.clockwise': 'horário',
+  'circuit.anticlockwise': 'anti-horário',
+  'circuit.width': 'Largura',
+  'circuit.bestLap': 'Melhor volta dos pilotos',
+  'circuit.pole': 'Pole de referência (aprox.)',
+  'circuit.noLapYet': 'Nenhum piloto completou uma volta ainda.',
+  'circuit.slower': '{gap} s mais lenta que a pole (+{share}%)',
+  'circuit.faster': '{gap} s mais rápida que a pole',
+
+  // Circuit and country names
+  'track.interlagos': 'Interlagos',
+  'track.monza': 'Monza',
+  'track.spa': 'Spa-Francorchamps',
+  'track.silverstone': 'Silverstone',
+  'track.monaco': 'Mônaco',
+  'track.spielberg': 'Spielberg',
+  'track.zandvoort': 'Zandvoort',
+  'track.cota': 'Circuito das Américas',
+  'track.barcelona': 'Barcelona',
+  'track.hungaroring': 'Hungaroring',
+  'track.imola': 'Ímola',
+  'track.bahrain': 'Bahrein',
+  'track.seed': 'Pista #{n}',
+  'country.BR': 'Brasil',
+  'country.IT': 'Itália',
+  'country.BE': 'Bélgica',
+  'country.GB': 'Reino Unido',
+  'country.MC': 'Mônaco',
+  'country.AT': 'Áustria',
+  'country.NL': 'Países Baixos',
+  'country.US': 'Estados Unidos',
+  'country.ES': 'Espanha',
+  'country.HU': 'Hungria',
+  'country.BH': 'Bahrein',
+  'country.none': 'pista sorteada',
+
+  // Learning algorithms
+  'algo.heading': 'Algoritmo de aprendizado',
+  'algo.random': 'Busca aleatória',
+  'algo.hill': 'Subida de encosta',
+  'algo.genetic': 'Algoritmo genético',
+  'algo.es': 'Estratégia evolutiva',
+  'algo.de': 'Evolução diferencial',
+  'algo.random.short': 'Aleatória',
+  'algo.hill.short': 'Encosta',
+  'algo.genetic.short': 'Genético',
+  'algo.es.short': 'Estratégia',
+  'algo.de.short': 'Diferencial',
+  'algo.random.hint': 'Sorteia pilotos novos a cada geração e guarda só o melhor. É a régua: quem não ganha dela não está aprendendo.',
+  'algo.hill.hint': 'Um piloto só. Testa pequenas variações dele e troca apenas quando alguma vai mais longe.',
+  'algo.genetic.hint': 'Uma população inteira: os melhores viram pais, os filhos misturam os genes e sofrem mutações.',
+  'algo.es.hint':
+    'Ajusta uma distribuição de pilotos: move a média na direção dos melhores e regula sozinha o tamanho do passo. Nos testes, é a que aprende os circuitos reais mais depressa.',
+  'algo.de.hint':
+    'Cada piloto enfrenta um desafiante: ele mesmo, puxado na direção de um dos melhores e empurrado pela diferença entre outros dois. Fica quem for melhor, e a força do puxão se ajusta pelo que deu certo.',
+
+  // Controls
+  'controls.population': 'Carros por geração',
+  'controls.speed': 'Velocidade da simulação',
+  'controls.pause': 'Pausar',
+  'controls.resume': 'Continuar',
+  'controls.reset': 'Recomeçar do zero',
+  'speed.max': 'Máxima',
+
+  // Side panels
+  'history.heading': 'Evolução por geração',
+  'history.record': 'recorde',
+  'history.mean': 'média da geração',
+  'history.waiting': 'A primeira geração ainda está na pista.',
+  'history.generation': 'ger. {n}',
+  'history.hover': 'ger. {n}: recorde {record}, média {mean}',
+  'tower.heading': 'Classificação',
+  'tower.car': 'nº {n}',
+  'tower.laps': '{n} voltas',
+  'tower.outAt': 'aos {n} m',
+  'status.running': 'na pista',
+  'status.crashed': 'saiu da pista',
+  'status.spun': 'rodou',
+  'status.stalled': 'parou',
+  'status.finished': 'completou',
+  'status.timeout': 'sem tempo',
+  'score.heading': 'Pontos do líder',
+  'score.progress': 'Distância percorrida',
+  'score.pace': 'Ritmo nas voltas completas',
+  'score.penalty': 'Saída, rodada ou parada',
+  'score.total': 'Total',
+
+  // Logbook
+  'log.heading': 'Diário de bordo',
+  'log.empty': 'Os marcos do treino aparecem aqui: primeira volta, corrida completa, recordes.',
+  'log.when': 'Ger. {n}',
+  'log.halfLap': 'Um carro passou da metade da volta.',
+  'log.firstLap': 'Primeira volta completa.',
+  'log.fullRace': 'Corrida completa: {laps} voltas seguidas sem sair da pista.',
+  'log.lapRecord': 'Melhor volta caiu para {time}.',
+  'log.algorithm': 'Troca de algoritmo: {name}. Os pilotos atuais seguem na pista.',
+  'log.track': 'Novo circuito: {name}.',
+  'log.trackLearned': 'Novo circuito: {name}. Os pilotos levam o que aprenderam no anterior.',
+  'log.glLost': 'A vista 3D parou (a placa de vídeo liberou o contexto WebGL). O treino segue no mapa 2D.',
+
+  // Steering, in the network view and in the telemetry
+  'steer.straight': 'reto',
+  'steer.right': '{n}% dir.',
+  'steer.left': '{n}% esq.',
+
+  // Network view
+  'net.title': 'REDE DO LÍDER',
+  'net.car': 'carro nº {n}',
+  'net.group.vision': 'VISÃO',
+  'net.group.position': 'POSIÇÃO',
+  'net.group.body': 'CORPO',
+  'net.group.map': 'MAPA',
+  'net.group.car': 'CARRO',
+  'net.group.inputs': 'ENTRADAS',
+  'net.input': 'entrada {n}',
+  'net.output': 'saída {n}',
+  'net.excites': 'excita',
+  'net.inhibits': 'inibe',
+
+  // The network's inputs (by the keys of `inputKeys`) and outputs (by `OUTPUT_KEYS`)
+  'input.ray:-90': 'esq. 90°',
+  'input.ray:-45': 'esq. 45°',
+  'input.ray:-20': 'esq. 20°',
+  'input.ray:-8': 'esq. 8°',
+  'input.ray:0': 'frente',
+  'input.ray:8': 'dir. 8°',
+  'input.ray:20': 'dir. 20°',
+  'input.ray:45': 'dir. 45°',
+  'input.ray:90': 'dir. 90°',
+  'input.lateral': 'posição lateral',
+  'input.angle': 'ângulo c/ pista',
+  'input.speed': 'velocidade',
+  'input.drift': 'deriva',
+  'input.yaw': 'guinada',
+  'input.accel-long': 'acel. long.',
+  'input.accel-lat': 'acel. lateral',
+  'input.steer': 'volante',
+  'input.map:50': 'curva até 50 m',
+  'input.map:150': 'curva até 150 m',
+  'input.map:300': 'curva até 300 m',
+  'input.grade': 'rampa adiante',
+  'input.bank': 'incl. lateral',
+  'input.grip-front': 'pneus diant.',
+  'input.grip-rear': 'pneus tras.',
+  'input.drs': 'DRS',
+  'output.steer': 'volante',
+  'output.speed': 'vel. alvo',
+
+  // Telemetry
+  'tele.driver': 'PILOTO',
+  'tele.lastSeconds': 'últimos {n} s',
+  'tele.speed': 'Velocidade',
+  'tele.topSpeed': 'máx. {n} km/h',
+  'tele.pedals': 'Acelerador · freio',
+  'tele.wheel': 'Volante',
+  'tele.engine': 'MOTOR',
+  'tele.gear': 'marcha',
+  'tele.aero': 'AERO',
+  'tele.drag': 'arrasto {n} kN',
+  'tele.drsOpen': 'aberto',
+  'tele.drsCanOpen': 'pode abrir',
+  'tele.drsClosed': 'fechado',
+  'tele.downforce': 'Downforce',
+  'tele.weight': '{n}× o peso',
+  'tele.energy': 'ENERGIA',
+  'tele.battery': 'Bateria',
+  'tele.harvest': 'recupera',
+  'tele.deploy': 'entrega',
+  'tele.fuel': 'Combustível',
+  'tele.tyres': 'PNEUS E FREIOS',
+  'tele.wear': '{n}% gasto',
+  'tele.brakes': 'Freios',
+  'tele.front': 'D',
+  'tele.rear': 'T',
+  'tele.forces': 'FORÇAS G',
+  'tele.vertical': 'vertical',
+  'tele.vert': 'vert.',
+  'tele.lat': 'lat.',
+  'tele.braking': 'freada',
+  'tele.traction': 'tração',
+  'tele.profile': 'ALTIMETRIA DA VOLTA',
+  'tele.flat': 'plano',
+  'tele.uphill': 'subida {n}%',
+  'tele.downhill': 'descida {n}%',
+  'tele.relief': '{n} m de desnível',
+};
+
+export type TextKey = keyof typeof pt;
+
+export const en: Record<TextKey, string> = {
+  // Header
+  'header.tagline': 'Formula 1 cars learning to drive on real circuits, by natural selection. No gradient is ever computed.',
+  'stat.generation': 'Generation',
+  'stat.running': 'On track',
+  'stat.lap': 'Best lap',
+  'stat.record': 'Record',
+  'stat.noLap': 'no lap',
+  'stat.runningValue': '{n} of {total}',
+  'lang.aria': 'Language',
+  'lang.pt': 'Portuguese',
+  'lang.en': 'English',
+
+  // Track view, network, telemetry (accessible names)
+  'view.aria3d': '3D view of the circuit with the cars of the current generation',
+  'view.ariaMap': 'Map of the circuit with the cars of the current generation',
+  'view.ariaMinimap': 'Map of the whole lap',
+  'view.camera': 'Camera',
+  'view.chase': 'Chase',
+  'view.tv': 'TV',
+  'view.onboard': 'Onboard',
+  'view.aerial': 'Aerial',
+  'view.map': 'Map',
+  'brain.aria': "The leader's neural network: what each sensor is saying and what it decides",
+  'dash.aria': "The leader's telemetry: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation",
+
+  // Circuit chooser and card
+  'circuit.heading': 'Circuit',
+  'circuit.change': 'Change circuit',
+  'circuit.newTrack': 'Random track',
+  'circuit.real': 'Real circuits',
+  'circuit.drawn': 'Random tracks',
+  'circuit.generated': 'A track made up by the generator: hills, banking and now and then an off-camber corner.',
+  'circuit.length': 'Length',
+  'circuit.turns': 'Turns',
+  'circuit.relief': 'Elevation',
+  'circuit.drs': 'DRS',
+  'circuit.zone': '{n} zone',
+  'circuit.zones': '{n} zones',
+  'circuit.direction': 'Direction',
+  'circuit.clockwise': 'clockwise',
+  'circuit.anticlockwise': 'anticlockwise',
+  'circuit.width': 'Width',
+  'circuit.bestLap': "Drivers' best lap",
+  'circuit.pole': 'Reference pole (approx.)',
+  'circuit.noLapYet': 'No driver has completed a lap yet.',
+  'circuit.slower': '{gap} s slower than pole (+{share}%)',
+  'circuit.faster': '{gap} s faster than pole',
+
+  // Circuit and country names
+  'track.interlagos': 'Interlagos',
+  'track.monza': 'Monza',
+  'track.spa': 'Spa-Francorchamps',
+  'track.silverstone': 'Silverstone',
+  'track.monaco': 'Monaco',
+  'track.spielberg': 'Spielberg',
+  'track.zandvoort': 'Zandvoort',
+  'track.cota': 'Circuit of the Americas',
+  'track.barcelona': 'Barcelona',
+  'track.hungaroring': 'Hungaroring',
+  'track.imola': 'Imola',
+  'track.bahrain': 'Bahrain',
+  'track.seed': 'Track #{n}',
+  'country.BR': 'Brazil',
+  'country.IT': 'Italy',
+  'country.BE': 'Belgium',
+  'country.GB': 'United Kingdom',
+  'country.MC': 'Monaco',
+  'country.AT': 'Austria',
+  'country.NL': 'Netherlands',
+  'country.US': 'United States',
+  'country.ES': 'Spain',
+  'country.HU': 'Hungary',
+  'country.BH': 'Bahrain',
+  'country.none': 'random track',
+
+  // Learning algorithms
+  'algo.heading': 'Learning algorithm',
+  'algo.random': 'Random search',
+  'algo.hill': 'Hill climbing',
+  'algo.genetic': 'Genetic algorithm',
+  'algo.es': 'Evolution strategy',
+  'algo.de': 'Differential evolution',
+  'algo.random.short': 'Random',
+  'algo.hill.short': 'Hill',
+  'algo.genetic.short': 'Genetic',
+  'algo.es.short': 'Strategy',
+  'algo.de.short': 'Differential',
+  'algo.random.hint': 'Draws new drivers every generation and keeps only the best. It is the yardstick: whatever cannot beat it is not learning.',
+  'algo.hill.hint': 'A single driver. It tries small variations of itself and switches only when one goes further.',
+  'algo.genetic.hint': 'A whole population: the best become parents, and their children mix the genes and mutate.',
+  'algo.es.hint':
+    'Tunes a distribution of drivers: it moves the mean towards the best ones and sets its own step size. In the tests, it learns the real circuits fastest.',
+  'algo.de.hint':
+    'Each driver faces a challenger: itself, pulled towards one of the best and pushed by the difference between two others. The better one stays, and the strength of the pull adapts to what worked.',
+
+  // Controls
+  'controls.population': 'Cars per generation',
+  'controls.speed': 'Simulation speed',
+  'controls.pause': 'Pause',
+  'controls.resume': 'Resume',
+  'controls.reset': 'Start over',
+  'speed.max': 'Max',
+
+  // Side panels
+  'history.heading': 'Progress by generation',
+  'history.record': 'record',
+  'history.mean': 'generation mean',
+  'history.waiting': 'The first generation is still on track.',
+  'history.generation': 'gen. {n}',
+  'history.hover': 'gen. {n}: record {record}, mean {mean}',
+  'tower.heading': 'Standings',
+  'tower.car': 'no. {n}',
+  'tower.laps': '{n} laps',
+  'tower.outAt': 'at {n} m',
+  'status.running': 'on track',
+  'status.crashed': 'off track',
+  'status.spun': 'spun',
+  'status.stalled': 'stopped',
+  'status.finished': 'finished',
+  'status.timeout': 'out of time',
+  'score.heading': "Leader's points",
+  'score.progress': 'Distance covered',
+  'score.pace': 'Pace on full laps',
+  'score.penalty': 'Off track, spin or stop',
+  'score.total': 'Total',
+
+  // Logbook
+  'log.heading': 'Logbook',
+  'log.empty': 'Training milestones show up here: first lap, full race, records.',
+  'log.when': 'Gen. {n}',
+  'log.halfLap': 'A car made it past half a lap.',
+  'log.firstLap': 'First full lap.',
+  'log.fullRace': 'Full race: {laps} laps in a row without leaving the track.',
+  'log.lapRecord': 'Best lap down to {time}.',
+  'log.algorithm': 'Algorithm swapped: {name}. The current drivers stay on track.',
+  'log.track': 'New circuit: {name}.',
+  'log.trackLearned': 'New circuit: {name}. The drivers take what they learned on the last one with them.',
+  'log.glLost': 'The 3D view stopped (the graphics card released the WebGL context). Training goes on in the 2D map.',
+
+  // Steering, in the network view and in the telemetry
+  'steer.straight': 'straight',
+  'steer.right': '{n}% right',
+  'steer.left': '{n}% left',
+
+  // Network view
+  'net.title': "LEADER'S NETWORK",
+  'net.car': 'car no. {n}',
+  'net.group.vision': 'VISION',
+  'net.group.position': 'POSITION',
+  'net.group.body': 'BODY',
+  'net.group.map': 'MAP',
+  'net.group.car': 'CAR',
+  'net.group.inputs': 'INPUTS',
+  'net.input': 'input {n}',
+  'net.output': 'output {n}',
+  'net.excites': 'excites',
+  'net.inhibits': 'inhibits',
+
+  // The network's inputs (by the keys of `inputKeys`) and outputs (by `OUTPUT_KEYS`)
+  'input.ray:-90': 'left 90°',
+  'input.ray:-45': 'left 45°',
+  'input.ray:-20': 'left 20°',
+  'input.ray:-8': 'left 8°',
+  'input.ray:0': 'ahead',
+  'input.ray:8': 'right 8°',
+  'input.ray:20': 'right 20°',
+  'input.ray:45': 'right 45°',
+  'input.ray:90': 'right 90°',
+  'input.lateral': 'lateral position',
+  'input.angle': 'angle to track',
+  'input.speed': 'speed',
+  'input.drift': 'drift',
+  'input.yaw': 'yaw rate',
+  'input.accel-long': 'long. accel.',
+  'input.accel-lat': 'lat. accel.',
+  'input.steer': 'steering',
+  'input.map:50': 'bend within 50 m',
+  'input.map:150': 'bend within 150 m',
+  'input.map:300': 'bend within 300 m',
+  'input.grade': 'slope ahead',
+  'input.bank': 'banking',
+  'input.grip-front': 'front tyres',
+  'input.grip-rear': 'rear tyres',
+  'input.drs': 'DRS',
+  'output.steer': 'steering',
+  'output.speed': 'target speed',
+
+  // Telemetry
+  'tele.driver': 'DRIVER',
+  'tele.lastSeconds': 'last {n} s',
+  'tele.speed': 'Speed',
+  'tele.topSpeed': 'max {n} km/h',
+  'tele.pedals': 'Throttle · brake',
+  'tele.wheel': 'Steering',
+  'tele.engine': 'ENGINE',
+  'tele.gear': 'gear',
+  'tele.aero': 'AERO',
+  'tele.drag': 'drag {n} kN',
+  'tele.drsOpen': 'open',
+  'tele.drsCanOpen': 'can open',
+  'tele.drsClosed': 'closed',
+  'tele.downforce': 'Downforce',
+  'tele.weight': '{n}× its weight',
+  'tele.energy': 'ENERGY',
+  'tele.battery': 'Battery',
+  'tele.harvest': 'harvest',
+  'tele.deploy': 'deploy',
+  'tele.fuel': 'Fuel',
+  'tele.tyres': 'TYRES AND BRAKES',
+  'tele.wear': '{n}% worn',
+  'tele.brakes': 'Brakes',
+  'tele.front': 'F',
+  'tele.rear': 'R',
+  'tele.forces': 'G-FORCES',
+  'tele.vertical': 'vertical',
+  'tele.vert': 'vert.',
+  'tele.lat': 'lat.',
+  'tele.braking': 'braking',
+  'tele.traction': 'accel.',
+  'tele.profile': 'LAP ELEVATION',
+  'tele.flat': 'flat',
+  'tele.uphill': 'uphill {n}%',
+  'tele.downhill': 'downhill {n}%',
+  'tele.relief': '{n} m elevation change',
+};
+
+const dictionaries: Record<Lang, Record<TextKey, string>> = { pt, en };
+
+let current: Lang = 'pt';
+const listeners: Array<(lang: Lang) => void> = [];
+
+const asLang = (value: string | null): Lang | null => (value === 'pt' || value === 'en' ? value : null);
+
+/**
+ * The page's language: an explicit `?lang=` first, then the visitor's earlier choice, then the
+ * browser's language. Portuguese when nothing says otherwise, English for any other language.
+ */
+export function pickLang(query: string | null, stored: string | null, browser: string | undefined): Lang {
+  const chosen = asLang(query) ?? asLang(stored);
+  if (chosen) return chosen;
+  if (!browser) return 'pt';
+  return /^pt(-|$)/i.test(browser) ? 'pt' : 'en';
+}
+
+/** Fills `{name}` markers from `params`; a marker without a parameter stays as it is. */
+export function format(text: string, params?: Record<string, string | number>): string {
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (marker, name: string) => (Object.hasOwn(params, name) ? String(params[name]) : marker));
+}
+
+/** The text of `key` in the current language. */
+export function t(key: TextKey, params?: Record<string, string | number>): string {
+  return format(dictionaries[current][key] ?? key, params);
+}
+
+/** A key built at run time (an input, a circuit, a country), or undefined when there is none. */
+function lookup(key: string): string | undefined {
+  return Object.hasOwn(pt, key) ? dictionaries[current][key as TextKey] : undefined;
+}
+
+/** Reads the language once, when the page starts, and marks the document with it. */
+export function initLang(): Lang {
+  current = pickLang(new URLSearchParams(location.search).get('lang'), readItem(STORAGE_KEY), navigator.language);
+  document.documentElement.lang = HTML_LANG[current];
+  return current;
+}
+
+export function getLang(): Lang {
+  return current;
+}
+
+/** Switches the page's language, remembers it for the next visit and tells every listener. */
+export function setLang(lang: Lang): void {
+  writeItem(STORAGE_KEY, lang);
+  if (lang === current) return;
+  current = lang;
+  document.documentElement.lang = HTML_LANG[lang];
+  for (const listener of listeners) listener(lang);
+}
+
+export function onLangChange(listener: (lang: Lang) => void): void {
+  listeners.push(listener);
+}
+
+/** Fills the static page from its `data-i18n` (text), `data-i18n-aria` (aria-label) and `data-i18n-title` attributes. */
+export function applyDom(root: ParentNode): void {
+  for (const el of root.querySelectorAll<HTMLElement>('[data-i18n]')) el.textContent = t(el.dataset.i18n as TextKey);
+  for (const el of root.querySelectorAll<HTMLElement>('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria as TextKey));
+  for (const el of root.querySelectorAll<HTMLElement>('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle as TextKey);
+}
+
+/** Short name of a network input, by its key from `inputKeys`. */
+export function inputLabel(key: string): string {
+  return lookup(`input.${key}`) ?? key;
+}
+
+/** Short name of a network output, by its key from `OUTPUT_KEYS`. */
+export function outputLabel(key: string): string {
+  return lookup(`output.${key}`) ?? key;
+}
+
+/** A real circuit's name, or "Track #N" for the procedural `seed-N`. */
+export function trackName(track: Track): string {
+  const seed = /^seed-(\d+)$/.exec(track.id);
+  if (seed) return t('track.seed', { n: seed[1] });
+  return lookup(`track.${track.id}`) ?? track.name;
+}
+
+/** A country by its ISO 3166-1 alpha-2 code; no code means a procedural track. */
+export function countryName(code: string | undefined): string {
+  if (code === undefined) return t('country.none');
+  return lookup(`country.${code}`) ?? code;
+}

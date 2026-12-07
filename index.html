@@ -16,24 +16,28 @@
         <header class="masthead">
           <div class="title">
             <h1>Darwin GP</h1>
-            <p>Carros de Fórmula 1 aprendendo a pilotar em circuitos reais, por seleção natural. Nenhum gradiente é calculado.</p>
+            <p data-i18n="header.tagline">Carros de Fórmula 1 aprendendo a pilotar em circuitos reais, por seleção natural. Nenhum gradiente é calculado.</p>
           </div>
           <dl class="readout" aria-live="off">
-            <div><dt>Geração</dt><dd id="stat-generation">1</dd></div>
-            <div><dt>Na pista</dt><dd id="stat-running">0</dd></div>
-            <div><dt>Melhor volta</dt><dd id="stat-lap">sem volta</dd></div>
-            <div><dt>Recorde</dt><dd id="stat-record">0 pts</dd></div>
+            <div><dt data-i18n="stat.generation">Geração</dt><dd id="stat-generation">1</dd></div>
+            <div><dt data-i18n="stat.running">Na pista</dt><dd id="stat-running">0</dd></div>
+            <div><dt data-i18n="stat.lap">Melhor volta</dt><dd id="stat-lap" data-i18n="stat.noLap">sem volta</dd></div>
+            <div><dt data-i18n="stat.record">Recorde</dt><dd id="stat-record">0 pts</dd></div>
           </dl>
+          <div class="segmented compact" id="lang" role="group" aria-label="Idioma" data-i18n-aria="lang.aria">
+            <button type="button" data-lang="pt" aria-pressed="true" title="Português" data-i18n-title="lang.pt">PT</button>
+            <button type="button" data-lang="en" aria-pressed="false" title="Inglês" data-i18n-title="lang.en">EN</button>
+          </div>
         </header>
 
         <div class="view">
           <div class="track-wrap">
-            <canvas id="track3d" aria-label="Vista 3D do circuito com os carros da geração atual"></canvas>
-            <canvas id="track" aria-label="Mapa do circuito com os carros da geração atual" hidden></canvas>
-            <canvas id="minimap" aria-label="Mapa da volta inteira"></canvas>
-            <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera"></div>
+            <canvas id="track3d" aria-label="Vista 3D do circuito com os carros da geração atual" data-i18n-aria="view.aria3d"></canvas>
+            <canvas id="track" aria-label="Mapa do circuito com os carros da geração atual" data-i18n-aria="view.ariaMap" hidden></canvas>
+            <canvas id="minimap" aria-label="Mapa da volta inteira" data-i18n-aria="view.ariaMinimap"></canvas>
+            <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera" data-i18n-aria="view.camera"></div>
           </div>
-          <section class="brain" aria-label="Rede neural do líder: o que cada sensor está dizendo e o que ela decide">
+          <section class="brain" aria-label="Rede neural do líder: o que cada sensor está dizendo e o que ela decide" data-i18n-aria="brain.aria">
             <canvas id="network"></canvas>
           </section>
         </div>
@@ -41,6 +45,7 @@
         <section
           class="dash"
           aria-label="Telemetria do líder: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria"
+          data-i18n-aria="dash.aria"
         >
           <canvas id="telemetry"></canvas>
         </section>
@@ -48,24 +53,32 @@
 
       <aside class="pitwall">
         <section class="circuit">
-          <h2>Circuito</h2>
+          <h2 data-i18n="circuit.heading">Circuito</h2>
           <div class="picker">
-            <button type="button" class="picker-button" id="track-button" aria-expanded="false" aria-controls="track-list" title="Trocar de circuito"></button>
+            <button
+              type="button"
+              class="picker-button"
+              id="track-button"
+              aria-expanded="false"
+              aria-controls="track-list"
+              title="Trocar de circuito"
+              data-i18n-title="circuit.change"
+            ></button>
             <div class="picker-list" id="track-list" hidden></div>
           </div>
           <div class="circuit-card" id="circuit-card"></div>
-          <button type="button" id="new-track">Sortear pista</button>
+          <button type="button" id="new-track" data-i18n="circuit.newTrack">Sortear pista</button>
         </section>
 
         <section>
-          <h2>Algoritmo de aprendizado</h2>
-          <div class="segmented" id="algorithms" role="group" aria-label="Algoritmo de aprendizado"></div>
+          <h2 data-i18n="algo.heading">Algoritmo de aprendizado</h2>
+          <div class="segmented" id="algorithms" role="group" aria-label="Algoritmo de aprendizado" data-i18n-aria="algo.heading"></div>
           <p class="hint" id="algorithm-hint"></p>
         </section>
 
         <section class="controls">
           <label>
-            <span>Carros por geração</span>
+            <span data-i18n="controls.population">Carros por geração</span>
             <select id="population" autocomplete="off">
               <option value="30">30</option>
               <option value="60" selected>60</option>
@@ -73,34 +86,34 @@
             </select>
           </label>
           <div class="field">
-            <span>Velocidade da simulação</span>
-            <div class="segmented compact" id="speeds" role="group" aria-label="Velocidade da simulação"></div>
+            <span data-i18n="controls.speed">Velocidade da simulação</span>
+            <div class="segmented compact" id="speeds" role="group" aria-label="Velocidade da simulação" data-i18n-aria="controls.speed"></div>
           </div>
           <div class="actions">
-            <button type="button" id="pause">Pausar</button>
-            <button type="button" id="reset">Recomeçar do zero</button>
+            <button type="button" id="pause" data-i18n="controls.pause">Pausar</button>
+            <button type="button" id="reset" data-i18n="controls.reset">Recomeçar do zero</button>
           </div>
         </section>
 
         <section>
-          <h2>Evolução por geração</h2>
+          <h2 data-i18n="history.heading">Evolução por geração</h2>
           <canvas id="history" class="panel-canvas"></canvas>
         </section>
 
         <section>
-          <h2>Classificação</h2>
+          <h2 data-i18n="tower.heading">Classificação</h2>
           <ol class="tower" id="tower"></ol>
         </section>
 
         <section>
-          <h2>Pontos do líder</h2>
+          <h2 data-i18n="score.heading">Pontos do líder</h2>
           <dl class="score" id="score"></dl>
         </section>
 
         <section>
-          <h2>Diário de bordo</h2>
+          <h2 data-i18n="log.heading">Diário de bordo</h2>
           <ol class="log" id="log">
-            <li class="empty">Os marcos do treino aparecem aqui: primeira volta, corrida completa, recordes.</li>
+            <li class="empty" data-i18n="log.empty">Os marcos do treino aparecem aqui: primeira volta, corrida completa, recordes.</li>
           </ol>
         </section>
       </aside>

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { defaultConfig } from '../src/core/config';
 import { forward, genomeSize, outputBiasIndex } from '../src/core/network';
 import { createRng } from '../src/core/rng';
-import { Episode, INPUT_LABELS, inputKeys, inputLabels, netShape, OUTPUT_KEYS, OUTPUT_LABELS, scoreCar } from '../src/core/simulation';
+import { Episode, inputKeys, netShape, OUTPUT_KEYS, scoreCar } from '../src/core/simulation';
 import { buildTrack, castRay, inspectTrack, project, type ControlPoint, type Projection } from '../src/core/track';
 import { DEFAULT_TRACK_ID, generateTrack, trackById } from '../src/core/tracks';
 import { Trainer } from '../src/core/trainer';
@@ -182,9 +182,6 @@ describe('simulation', () => {
   });
 
   it('names every input and output for the interface, and gives every car its own state', () => {
-    assert.equal(INPUT_LABELS.length, shape.inputs);
-    assert.equal(OUTPUT_LABELS.length, shape.outputs);
-    assert.equal(new Set(INPUT_LABELS).size, INPUT_LABELS.length);
     const episode = new Episode(trackById('interlagos'), [new Float32Array(dim), new Float32Array(dim)], cfg);
     const [a, b] = episode.cars;
     for (const key of ['tyreTemp', 'tyreWear', 'wheelLoad', 'brakeTemp', 'inputs', 'hidden', 'outputs'] as const) {
@@ -232,9 +229,6 @@ describe('simulation', () => {
     const [left, towardsLeft] = sense(-6.5, -1.2);
     assert.ok(Math.abs(left + 6.5 / 7) < 0.01, `near the left edge reads ${left}`);
     assert.ok(Math.abs(towardsLeft + Math.sin(1.2)) < 0.01, `pointing 1.2 rad left reads ${towardsLeft}`);
-    const labels = inputLabels(cfg);
-    assert.equal(labels[nRays], 'posição lateral');
-    assert.equal(labels[nRays + 1], 'ângulo c/ pista');
     assert.deepEqual(inputKeys(cfg).slice(nRays, nRays + 2), ['lateral', 'angle']);
   });
 

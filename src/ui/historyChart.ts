@@ -1,6 +1,6 @@
 import type { GenerationRecord } from '../core/trainer';
-import { algorithmInfo } from '../evolution';
 import { colors, FONT, prepare } from './canvas';
+import { t } from './i18n';
 
 function niceStep(range: number, targetTicks: number): number {
   const rough = range / targetTicks;
@@ -56,12 +56,12 @@ export class HistoryChart {
       ctx.fillText(label, x + 24, 10);
       return x + 24 + ctx.measureText(label).width + 16;
     };
-    const next = legend(left, colors.purple, 'recorde', false);
-    legend(next, colors.amber, 'média da geração', true);
+    const next = legend(left, colors.purple, t('history.record'), false);
+    legend(next, colors.amber, t('history.mean'), true);
 
     if (history.length === 0) {
       ctx.fillStyle = colors.muted;
-      ctx.fillText('A primeira geração ainda está na pista.', left, (top + bottom) / 2);
+      ctx.fillText(t('history.waiting'), left, (top + bottom) / 2);
       return;
     }
 
@@ -87,9 +87,9 @@ export class HistoryChart {
     }
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
-    ctx.fillText('ger. 1', left, height - 5);
+    ctx.fillText(t('history.generation', { n: 1 }), left, height - 5);
     ctx.textAlign = 'right';
-    ctx.fillText(`ger. ${history[count - 1].generation}`, right, height - 5);
+    ctx.fillText(t('history.generation', { n: history[count - 1].generation }), right, height - 5);
 
     // Algorithm swaps.
     ctx.textAlign = 'left';
@@ -103,7 +103,7 @@ export class HistoryChart {
       ctx.lineTo(x, bottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      const label = algorithmInfo(history[i].algorithm).short;
+      const label = t(`algo.${history[i].algorithm}.short`);
       const labelWidth = ctx.measureText(label).width;
       ctx.fillStyle = colors.muted;
       ctx.fillText(label, Math.min(x + 4, right - labelWidth), top - 4);
@@ -155,7 +155,7 @@ export class HistoryChart {
         ctx.strokeStyle = colors.paper;
         ctx.stroke();
       }
-      const text = `ger. ${record.generation}: recorde ${record.champion.toFixed(0)}, média ${record.mean.toFixed(0)}`;
+      const text = t('history.hover', { n: record.generation, record: record.champion.toFixed(0), mean: record.mean.toFixed(0) });
       const textWidth = ctx.measureText(text).width + 12;
       const boxX = Math.max(left, Math.min(right - textWidth, x - textWidth / 2));
       ctx.fillStyle = colors.ink;

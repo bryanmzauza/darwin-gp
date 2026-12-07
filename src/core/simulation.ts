@@ -1,4 +1,4 @@
-import { defaultConfig, type SimConfig } from './config';
+import type { SimConfig } from './config';
 import { atan2, cos, sin, sincos, tan } from './fmath';
 import { forward, type NetShape } from './network';
 import { project, sampleRoad, type Projection, type RoadSample, type Track } from './track';
@@ -16,26 +16,10 @@ export function inputCount(cfg: SimConfig): number {
   return cfg.rayAngles.length + 2 + 6 + (cfg.mapAhead.length - 1) + 2 + 3;
 }
 
-/** Short pt-BR names of the network's inputs, for the interface. */
-export function inputLabels(cfg: SimConfig): string[] {
-  const rays = cfg.rayAngles.map((angle) => {
-    const degrees = Math.round((angle * 180) / Math.PI);
-    return degrees === 0 ? 'frente' : `${degrees < 0 ? 'esq.' : 'dir.'} ${Math.abs(degrees)}°`;
-  });
-  const map = cfg.mapAhead.slice(1).map((distance) => `curva até ${distance} m`);
-  return [
-    ...rays,
-    'posição lateral', 'ângulo c/ pista',
-    'velocidade', 'deriva', 'guinada', 'acel. long.', 'acel. lateral', 'volante',
-    ...map,
-    'rampa adiante', 'incl. lateral', 'pneus diant.', 'pneus tras.', 'DRS',
-  ];
-}
-
 /**
- * Stable ids of the network's inputs, in the same order as `inputLabels`. Unlike the labels they
- * do not change with the language, so they can name an input in the interface (help texts,
- * translations) and, later, in saved drivers.
+ * Stable ids of the network's inputs, in the order the network reads them. They do not change
+ * with the language: the interface looks each input's name up by its key (`src/ui/i18n.ts`),
+ * which keeps the core free of interface text, and later saved drivers can name an input by it.
  */
 export function inputKeys(cfg: SimConfig): string[] {
   return [
@@ -49,9 +33,6 @@ export function inputKeys(cfg: SimConfig): string[] {
 
 /** Stable ids of the network's outputs: the steering wheel and the speed the driver wants. */
 export const OUTPUT_KEYS: string[] = ['steer', 'speed'];
-
-export const INPUT_LABELS: string[] = inputLabels(defaultConfig);
-export const OUTPUT_LABELS: string[] = ['volante', 'vel. alvo'];
 
 export interface Car extends VehicleState {
   id: number;

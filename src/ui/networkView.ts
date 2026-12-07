@@ -1,7 +1,8 @@
 import type { SimConfig } from '../core/config';
 import { weightHiddenOutput, weightInputHidden, type NetShape } from '../core/network';
-import { INPUT_LABELS, OUTPUT_LABELS, type Car } from '../core/simulation';
-import { alphaRamp, colors, FONT, liveryColors, pick, prepare } from './canvas';
+import { inputKeys, OUTPUT_KEYS, type Car } from '../core/simulation';
+import { alphaRamp, colors, FONT, liveryColors, pick, prepare, steerText } from './canvas';
+import { inputLabel, outputLabel, t, type TextKey } from './i18n';
 
 /** Diverging pair, tuned for the asphalt background: blue pushes up, orange pushes down. */
 const POSITIVE = '122, 170, 255';
@@ -12,7 +13,7 @@ const LINK = [alphaRamp(POSITIVE, 0.12, 0.95, LEVELS), alphaRamp(NEGATIVE, 0.12,
 const NODE = [alphaRamp(POSITIVE, 0, 1, 21), alphaRamp(NEGATIVE, 0, 1, 21)];
 
 interface Group {
-  name: string;
+  name: TextKey;
   count: number;
 }
 
@@ -22,14 +23,14 @@ interface Group {
  * the car's own dashboard.
  */
 function inputGroups(cfg: SimConfig, inputs: number): Group[] {
-  const groups = [
-    { name: 'VISÃO', count: cfg.rayAngles.length },
-    { name: 'POSIÇÃO', count: 2 },
-    { name: 'CORPO', count: 6 },
-    { name: 'MAPA', count: cfg.mapAhead.length - 1 + 2 },
-    { name: 'CARRO', count: 3 },
+  const groups: Group[] = [
+    { name: 'net.group.vision', count: cfg.rayAngles.length },
+    { name: 'net.group.position', count: 2 },
+    { name: 'net.group.body', count: 6 },
+    { name: 'net.group.map', count: cfg.mapAhead.length - 1 + 2 },
+    { name: 'net.group.car', count: 3 },
   ];
-  return groups.reduce((sum, g) => sum + g.count, 0) === inputs ? groups : [{ name: 'ENTRADAS', count: inputs }];
+  return groups.reduce((sum, g) => sum + g.count, 0) === inputs ? groups : [{ name: 'net.group.inputs', count: inputs }];
 }
 
 /**
@@ -43,7 +44,12 @@ export class NetworkView {
   private height = 0;
   private shape: NetShape | null = null;
   private groups: Group[] = [];
-  /** Layout, rebuilt when the canvas size or the network shape changes. */
+  /**
+   * Layout, rebuilt when the canvas size, the network shape or the language changes: the labels
+   * decide how much room the left column takes.
+   */
+  private inputLabels: string[] = [];
+  private outputLabels: string[] = [];
   private font = 12;
   private inputX = 0;
   private hiddenX = 0;
@@ -61,11 +67,21 @@ export class NetworkView {
     private readonly cfg: SimConfig,
   ) {}
 
+  /** Lays the view out again on the next frame, for labels in another language. */
+  relayout(): void {
+    this.shape = null;
+  }
+
   private layout(ctx: CanvasRenderingContext2D, width: number, height: number, shape: NetShape): void {
     this.width = width;
     this.height = height;
     this.shape = shape;
     this.groups = inputGroups(this.cfg, shape.inputs);
+    const keys = inputKeys(this.cfg);
+    this.inputLabels = Array.from({ length: shape.inputs }, (_, i) => (keys[i] ? inputLabel(keys[i]) : t('net.input', { n: i + 1 })));
+    this.outputLabels = Array.from({ length: shape.outputs }, (_, k) =>
+      OUTPUT_KEYS[k] ? outputLabel(OUTPUT_KEYS[k]) : t('net.output', { n: k + 1 }),
+    );
     const pad = 12;
     const top = 40;
     const bottom = height - 30;
@@ -77,10 +93,10 @@ export class NetworkView {
 
     ctx.font = `${this.font}px ${FONT}`;
     let labelWidth = 0;
-    for (let i = 0; i < shape.inputs; i++) labelWidth = Math.max(labelWidth, ctx.measureText(this.label(i)).width);
+    for (const label of this.inputLabels) labelWidth = Math.max(labelWidth, ctx.measureText(label).width);
     ctx.font = `600 12px ${FONT}`;
     let outputWidth = ctx.measureText('000 km/h').width;
-    for (const label of OUTPUT_LABELS) outputWidth = Math.max(outputWidth, ctx.measureText(label).width);
+    for (const label of this.outputLabels) outputWidth = Math.max(outputWidth, ctx.measureText(label).width);
     this.inputX = pad + labelWidth + 10;
     this.outputX = width - pad - outputWidth - 13;
     this.hiddenX = (this.inputX + this.outputX) / 2;
@@ -108,10 +124,6 @@ export class NetworkView {
     this.bucket = new Int8Array(shape.inputs * shape.hidden + shape.hidden * shape.outputs);
   }
 
-  private label(i: number): string {
-    return INPUT_LABELS[i] ?? `entrada ${i + 1}`;
-  }
-
   draw(car: Car, shape: NetShape): void {
     const { ctx, width, height } = prepare(this.canvas);
     const s = this.shape;
@@ -127,8 +139,8 @@ export class NetworkView {
     ctx.textAlign = 'left';
     ctx.font = `600 11px ${FONT}`;
     ctx.fillStyle = colors.dim;
-    ctx.fillText('REDE DO LÍDER', pad, 22);
-    const name = `carro nº ${car.id + 1}`;
+    ctx.fillText(t('net.title'), pad, 22);
+    const name = t('net.car', { n: car.id + 1 });
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'right';
     ctx.fillStyle = colors.paper;
@@ -145,9 +157,10 @@ export class NetworkView {
     ctx.textAlign = 'left';
     this.groups.forEach((group, g) => {
       const y = this.groupY[g];
+      const name = t(group.name);
       ctx.fillStyle = colors.dim;
-      ctx.fillText(group.name, pad, y);
-      const end = pad + ctx.measureText(group.name).width + 6;
+      ctx.fillText(name, pad, y);
+      const end = pad + ctx.measureText(name).width + 6;
       ctx.fillStyle = colors.faint;
       ctx.fillRect(end, Math.round(y - 4), this.inputX - end, 1);
     });
@@ -162,21 +175,18 @@ export class NetworkView {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(244, 245, 240, 0.8)';
-    for (let i = 0; i < shape.inputs; i++) ctx.fillText(this.label(i), this.inputX - 9, this.inputY[i]);
+    for (let i = 0; i < shape.inputs; i++) ctx.fillText(this.inputLabels[i], this.inputX - 9, this.inputY[i]);
 
     // Outputs, with what they ask of the car right now.
     ctx.textAlign = 'left';
     const steer = car.outputs[0];
     const target = ((car.outputs[1] + 1) / 2) * this.cfg.maxTargetSpeed * 3.6;
-    const meaning = [
-      Math.abs(steer) < 0.03 ? 'reto' : `${Math.round(Math.abs(steer) * 100)}% ${steer > 0 ? 'dir.' : 'esq.'}`,
-      `${Math.round(target)} km/h`,
-    ];
+    const meaning = [steerText(steer), `${Math.round(target)} km/h`];
     for (let k = 0; k < shape.outputs; k++) {
       const x = this.outputX + 12;
       ctx.font = `600 12px ${FONT}`;
       ctx.fillStyle = colors.paper;
-      ctx.fillText(OUTPUT_LABELS[k] ?? `saída ${k + 1}`, x, this.outputY[k] - 7);
+      ctx.fillText(this.outputLabels[k], x, this.outputY[k] - 7);
       ctx.font = `12px ${FONT}`;
       ctx.fillStyle = colors.dim;
       ctx.fillText(meaning[k] ?? '', x, this.outputY[k] + 8);
@@ -188,8 +198,8 @@ export class NetworkView {
     ctx.font = `11px ${FONT}`;
     let x = pad;
     for (const [rgb, label] of [
-      [POSITIVE, 'excita'],
-      [NEGATIVE, 'inibe'],
+      [POSITIVE, t('net.excites')],
+      [NEGATIVE, t('net.inhibits')],
     ] as const) {
       ctx.fillStyle = `rgb(${rgb})`;
       ctx.fillRect(x, legendY - 4, 14, 2);

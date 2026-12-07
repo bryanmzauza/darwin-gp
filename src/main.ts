@@ -7,6 +7,7 @@ import { algorithms, type AlgorithmId } from './evolution';
 import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { CircuitPanel } from './ui/circuitPanel';
 import { Renderer3D, type Camera3D } from './ui/gl/renderer3d';
+import { applyDom, getLang, initLang, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
 import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
 import { NetworkView } from './ui/networkView';
@@ -16,25 +17,11 @@ import { Telemetry } from './ui/telemetry';
 const cfg = defaultConfig;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const hints: Record<AlgorithmId, string> = {
-  random:
-    'Sorteia pilotos novos a cada geração e guarda só o melhor. É a régua: quem não ganha dela não está aprendendo.',
-  hill: 'Um piloto só. Testa pequenas variações dele e troca apenas quando alguma vai mais longe.',
-  genetic: 'Uma população inteira: os melhores viram pais, os filhos misturam os genes e sofrem mutações.',
-  es: 'Ajusta uma distribuição de pilotos: move a média na direção dos melhores e regula sozinha o tamanho do passo. Nos testes, é a que aprende os circuitos reais mais depressa.',
-  de: 'Cada piloto enfrenta um desafiante: ele mesmo, puxado na direção de um dos melhores e empurrado pela diferença entre outros dois. Fica quem for melhor, e a força do puxão se ajusta pelo que deu certo.',
-};
+// The language comes first: everything below writes its text through the dictionary.
+initLang();
+applyDom(document);
 
-const statusLabel = {
-  running: 'na pista',
-  crashed: 'saiu da pista',
-  spun: 'rodou',
-  stalled: 'parou',
-  finished: 'completou',
-  timeout: 'sem tempo',
-} as const;
-
-// ---------- Starting state, reproducible through the URL: ?seed=7&track=monza&algo=es&view=tv&speed=max ----------
+// ---------- Starting state, reproducible through the URL: ?seed=7&track=monza&algo=es&view=tv&speed=max&lang=en ----------
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || 1;
@@ -47,7 +34,7 @@ const tracks: Track[] = circuits.map((c) => trackById(c.id));
 /** A circuit id or a procedural `seed-<n>`; anything else falls back to the default circuit. */
 function requestedTrack(id: string | null): Track {
   if (id) {
-    const known = tracks.find((t) => t.id === id);
+    const known = tracks.find((candidate) => candidate.id === id);
     if (known) return known;
     if (/^seed-\d{1,9}$/.test(id)) {
       const track = trackById(id);
@@ -75,52 +62,85 @@ let paused = false;
 /** Set when the GPU takes the WebGL context away: from then on the page is 2D only. */
 let glLost = false;
 const speeds = [
-  { id: '1', label: '1×', steps: 1 },
-  { id: '4', label: '4×', steps: 4 },
-  { id: '16', label: '16×', steps: 16 },
-  { id: 'max', label: 'Máxima', steps: 0 },
+  { id: '1', steps: 1 },
+  { id: '4', steps: 4 },
+  { id: '16', steps: 16 },
+  { id: 'max', steps: 0 },
 ];
+const speedLabel = (speed: (typeof speeds)[number]) => (speed.steps === 0 ? t('speed.max') : `${speed.id}×`);
 /** Physics steps per frame; 0 means "as many as fit in the frame". */
 let stepsPerFrame = speeds.find((s) => s.id === params.get('speed'))?.steps ?? 4;
 let milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
 
 // ---------- Log ----------
 
-const logList = $<HTMLOListElement>('log');
+/**
+ * A parameter given as a function is read when the entry is drawn, so a name that has a
+ * translation (an algorithm, a circuit) follows the page's language.
+ */
+type LogParams = Record<string, string | number | (() => string)>;
+/** Entries are kept as text keys, not text, so that the log can be redrawn in another language. */
+interface LogEntry {
+  key: TextKey;
+  params: LogParams;
+  generation: number;
+}
 
-function log(text: string, generation = trainer.generation): void {
-  logList.querySelector('.empty')?.remove();
-  const item = document.createElement('li');
-  const when = document.createElement('span');
-  when.className = 'when';
-  when.textContent = `Ger. ${generation}`;
-  const what = document.createElement('span');
-  what.textContent = text;
-  item.append(when, what);
-  logList.prepend(item);
-  while (logList.children.length > 9) logList.lastElementChild?.remove();
+const LOG_SIZE = 9;
+const logList = $<HTMLOListElement>('log');
+/** Newest first. */
+const logEntries: LogEntry[] = [];
+
+function renderLog(): void {
+  if (logEntries.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'empty';
+    empty.textContent = t('log.empty');
+    logList.replaceChildren(empty);
+    return;
+  }
+  logList.replaceChildren(
+    ...logEntries.map(({ key, params, generation }) => {
+      const values = Object.fromEntries(Object.entries(params).map(([name, value]) => [name, typeof value === 'function' ? value() : value]));
+      const item = document.createElement('li');
+      const when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = t('log.when', { n: generation });
+      const what = document.createElement('span');
+      what.textContent = t(key, values);
+      item.append(when, what);
+      return item;
+    }),
+  );
+}
+
+function log(key: TextKey, params: LogParams = {}, generation = trainer.generation): void {
+  logEntries.unshift({ key, params, generation });
+  if (logEntries.length > LOG_SIZE) logEntries.length = LOG_SIZE;
+  renderLog();
 }
 
 function clearLog(): void {
-  logList.replaceChildren();
+  logEntries.length = 0;
+  renderLog();
   milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
 }
 
 function onGeneration(record: GenerationRecord): void {
   if (!milestones.halfLap && record.bestLaps >= 0.5) {
     milestones.halfLap = true;
-    if (record.bestLaps < 1) log('Um carro passou da metade da volta.', record.generation);
+    if (record.bestLaps < 1) log('log.halfLap', {}, record.generation);
   }
   if (!milestones.firstLap && record.bestLaps >= 1) {
     milestones.firstLap = true;
-    log('Primeira volta completa.', record.generation);
+    log('log.firstLap', {}, record.generation);
   }
   if (!milestones.fullRace && record.finished) {
     milestones.fullRace = true;
-    log(`Corrida completa: ${cfg.targetLaps} voltas seguidas sem sair da pista.`, record.generation);
+    log('log.fullRace', { laps: cfg.targetLaps }, record.generation);
   }
   if (record.bestLapTime !== null && record.bestLapTime < milestones.lapRecord * 0.97) {
-    if (milestones.lapRecord < Infinity) log(`Melhor volta caiu para ${formatLap(record.bestLapTime)}.`, record.generation);
+    if (milestones.lapRecord < Infinity) log('log.lapRecord', { time: formatLap(record.bestLapTime) }, record.generation);
     milestones.lapRecord = record.bestLapTime;
   }
   telemetry.clear();
@@ -134,21 +154,22 @@ const algorithmHint = $<HTMLParagraphElement>('algorithm-hint');
 
 function refreshAlgorithms(): void {
   for (const button of algorithmBox.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.id === trainer.algorithm));
+    const id = button.dataset.id as AlgorithmId;
+    button.textContent = t(`algo.${id}`);
+    button.setAttribute('aria-pressed', String(id === trainer.algorithm));
   }
-  algorithmHint.textContent = hints[trainer.algorithm];
+  algorithmHint.textContent = t(`algo.${trainer.algorithm}.hint`);
 }
 
 for (const algorithm of algorithms) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.id = algorithm.id;
-  button.textContent = algorithm.name;
   button.addEventListener('click', () => {
     if (algorithm.id === trainer.algorithm) return;
     trainer.setAlgorithm(algorithm.id);
     telemetry.clear();
-    log(`Troca de algoritmo: ${algorithm.name}. Os pilotos atuais seguem na pista.`);
+    log('log.algorithm', { name: () => t(`algo.${algorithm.id}`) });
     refreshAlgorithms();
   });
   algorithmBox.append(button);
@@ -169,13 +190,13 @@ function changeTrack(track: Track): void {
   telemetry.clear();
   const learned = trainer.history.length > 0;
   milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
-  log(`Novo circuito: ${track.name}.${learned ? ' Os pilotos levam o que aprenderam no anterior.' : ''}`);
+  log(learned ? 'log.trackLearned' : 'log.track', { name: () => trackName(track) });
   circuitPanel.show(tracks, track);
 }
 
 $('new-track').addEventListener('click', () => {
   const track = generateTrack(1 + Math.floor(Math.random() * 9999));
-  if (!tracks.some((t) => t.id === track.id)) tracks.push(track);
+  if (!tracks.some((known) => known.id === track.id)) tracks.push(track);
   changeTrack(track);
 });
 circuitPanel.show(tracks, trainer.track);
@@ -197,29 +218,32 @@ $('reset').addEventListener('click', restart);
 const pauseButton = $<HTMLButtonElement>('pause');
 pauseButton.addEventListener('click', () => {
   paused = !paused;
-  pauseButton.textContent = paused ? 'Continuar' : 'Pausar';
+  // The key travels with the state, so a language switch keeps the right word on the button.
+  pauseButton.dataset.i18n = paused ? 'controls.resume' : 'controls.pause';
+  pauseButton.textContent = t(paused ? 'controls.resume' : 'controls.pause');
 });
 
 const speedBox = $<HTMLDivElement>('speeds');
-for (const speed of speeds) {
+const speedButtons = speeds.map((speed) => {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = speed.label;
+  button.textContent = speedLabel(speed);
   button.setAttribute('aria-pressed', String(speed.steps === stepsPerFrame));
   button.addEventListener('click', () => {
     stepsPerFrame = speed.steps;
     for (const other of speedBox.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
   });
   speedBox.append(button);
-}
+  return { speed, button };
+});
 
 type View = Camera3D | 'map';
-const views: Array<{ id: View; label: string }> = [
-  { id: 'chase', label: 'Perseguição' },
-  { id: 'tv', label: 'TV' },
-  { id: 'onboard', label: 'Onboard' },
-  { id: 'aerial', label: 'Aérea' },
-  { id: 'map', label: 'Mapa' },
+const views: Array<{ id: View; key: TextKey }> = [
+  { id: 'chase', key: 'view.chase' },
+  { id: 'tv', key: 'view.tv' },
+  { id: 'onboard', key: 'view.onboard' },
+  { id: 'aerial', key: 'view.aerial' },
+  { id: 'map', key: 'view.map' },
 ];
 // Without WebGL 2 only the flat map is available. `?view=` picks the starting camera.
 const requestedView = views.find((option) => option.id === params.get('view'))?.id;
@@ -242,7 +266,7 @@ for (const option of views) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.id = option.id;
-  button.textContent = option.label;
+  button.textContent = t(option.key);
   button.addEventListener('click', () => {
     view = option.id;
     renderer3d?.resetCamera();
@@ -259,7 +283,7 @@ canvas3d.addEventListener('webglcontextlost', () => {
   view = 'map';
   for (const button of viewBox.querySelectorAll<HTMLButtonElement>('button')) if (button.dataset.id !== 'map') button.remove();
   applyView();
-  log('A vista 3D parou (a placa de vídeo liberou o contexto WebGL). O treino segue no mapa 2D.');
+  log('log.glLost');
 });
 
 // ---------- Read-outs ----------
@@ -285,9 +309,11 @@ const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
   return { item, livery: cells[1], car: cells[2], state: cells[3], gap: cells[4], id: -1 };
 });
 
-const scoreCells = ['Distância percorrida', 'Ritmo nas voltas completas', 'Saída, rodada ou parada', 'Total'].map((label, i) => {
+const scoreTerms: TextKey[] = ['score.progress', 'score.pace', 'score.penalty', 'score.total'];
+const scoreCells = scoreTerms.map((key, i) => {
   const term = document.createElement('dt');
-  term.textContent = label;
+  // Filled by applyDom, now and on every language switch.
+  term.dataset.i18n = key;
   const value = document.createElement('dd');
   if (i === 3) {
     term.className = 'total';
@@ -296,16 +322,17 @@ const scoreCells = ['Distância percorrida', 'Ritmo nas voltas completas', 'Saí
   scoreBox.append(term, value);
   return value;
 });
+applyDom(scoreBox);
 
 function refreshReadouts(): void {
   const { episode } = trainer;
   const leader = episode.leader();
 
   statGeneration.textContent = String(trainer.generation);
-  statRunning.textContent = `${episode.running} de ${episode.cars.length}`;
+  statRunning.textContent = t('stat.runningValue', { n: episode.running, total: episode.cars.length });
   let lap = trainer.bestLapTime ?? Infinity;
   for (const car of episode.cars) lap = Math.min(lap, car.bestLap);
-  statLap.textContent = lap < Infinity ? formatLap(lap) : 'sem volta';
+  statLap.textContent = lap < Infinity ? formatLap(lap) : t('stat.noLap');
   statRecord.textContent = `${(trainer.champion?.fitness ?? 0).toFixed(0)} pts`;
   circuitPanel.setBestLap(lap < Infinity ? lap : null);
 
@@ -323,11 +350,11 @@ function refreshReadouts(): void {
       row.id = car.id;
       const livery = liveryColors(car.id);
       row.livery.style.background = `linear-gradient(${livery.primary} 62%, ${livery.secondary} 62%)`;
-      row.car.textContent = `nº ${car.id + 1}`;
+      row.car.textContent = t('tower.car', { n: car.id + 1 });
     }
-    row.state.textContent = statusLabel[car.status];
-    if (i === 0) row.gap.textContent = `${decimal(distance / trainer.track.length, 2)} voltas`;
-    else if (out(car)) row.gap.textContent = `aos ${distance.toFixed(0)} m`;
+    row.state.textContent = t(`status.${car.status}`);
+    if (i === 0) row.gap.textContent = t('tower.laps', { n: decimal(distance / trainer.track.length, 2) });
+    else if (out(car)) row.gap.textContent = t('tower.outAt', { n: distance.toFixed(0) });
     else row.gap.textContent = `−${Math.max(0, ranked[0].progress - car.progress).toFixed(0)} m`;
   });
 
@@ -349,7 +376,7 @@ const failed = new Set<string>();
 function report(panel: string, error: unknown): void {
   if (failed.has(panel)) return;
   failed.add(panel);
-  console.error(`Darwin GP: o painel "${panel}" falhou e é pulado nos quadros em que falhar (aviso dado uma vez).`, error);
+  console.error(`Darwin GP: the ${panel} panel failed; it is skipped on every frame where it fails (reported once).`, error);
 }
 
 function frame(): void {
@@ -377,20 +404,56 @@ function frame(): void {
       if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, leader);
     }
   } catch (error) {
-    report('vista', error);
+    report('view', error);
   }
   try {
     telemetry.draw(trainer.track, leader);
   } catch (error) {
-    report('telemetria', error);
+    report('telemetry', error);
   }
   try {
     networkView.draw(leader, trainer.episode.shape);
   } catch (error) {
-    report('rede', error);
+    report('network', error);
   }
   if (frameCount++ % 6 === 0) refreshReadouts();
 }
+
+// ---------- Language: switched live, without touching the training ----------
+
+const langBox = $<HTMLDivElement>('lang');
+
+function refreshLangButtons(): void {
+  for (const button of langBox.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.lang === getLang()));
+}
+
+for (const button of langBox.querySelectorAll('button')) {
+  button.addEventListener('click', () => {
+    const lang = button.dataset.lang;
+    if (lang === 'pt' || lang === 'en') setLang(lang);
+  });
+}
+refreshLangButtons();
+
+// The canvases that draw every frame (telemetry, maps) read the dictionary as they draw; the rest
+// was built once and is rebuilt here.
+onLangChange(() => {
+  applyDom(document);
+  refreshLangButtons();
+  refreshAlgorithms();
+  for (const { speed, button } of speedButtons) button.textContent = speedLabel(speed);
+  for (const button of viewBox.querySelectorAll('button')) {
+    const option = views.find((v) => v.id === button.dataset.id);
+    if (option) button.textContent = t(option.key);
+  }
+  renderLog();
+  circuitPanel.refresh();
+  networkView.relayout();
+  historyChart.draw(trainer.history);
+  // A tower row rewrites its car number only when another car moves into it: forget them all.
+  for (const row of towerCells) row.id = -1;
+  refreshReadouts();
+});
 
 historyChart.draw(trainer.history);
 window.addEventListener('resize', () => historyChart.draw(trainer.history));

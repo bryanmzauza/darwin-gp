@@ -87,12 +87,13 @@ body {
 .readout {
   display: flex;
   gap: 26px;
-  margin: 0;
+  margin: 0 0 0 auto;
 }
 
 .readout dt {
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .readout dd {
@@ -102,6 +103,17 @@ body {
   font-stretch: 85%;
   line-height: 1.15;
   white-space: nowrap;
+}
+
+/* Language: two small buttons at the right end of the masthead. The id outweighs .segmented.compact. */
+#lang {
+  grid-template-columns: repeat(2, auto);
+  gap: 4px;
+}
+
+#lang button {
+  padding: 4px 8px;
+  font-size: 13px;
 }
 
 .view {
@@ -643,15 +655,25 @@ button[aria-pressed='true'] {
     height: 270px;
   }
 
+  /* Title with the language beside it, the numbers on a row of their own. */
   .masthead {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px 16px;
   }
 
   .readout {
+    grid-column: 1 / -1;
+    grid-row: 2;
     flex-wrap: wrap;
     gap: 10px 22px;
+    margin: 0;
+  }
+
+  #lang {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .pitwall {

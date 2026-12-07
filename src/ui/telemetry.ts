@@ -2,7 +2,8 @@ import type { SimConfig } from '../core/config';
 import type { Car } from '../core/simulation';
 import type { Track } from '../core/track';
 import { DRS_MIN_SPEED, topSpeed } from '../core/vehicle';
-import { colorRamp, colors, decimal, FONT, pick, prepare } from './canvas';
+import { colorRamp, colors, decimal, FONT, pick, prepare, steerText } from './canvas';
+import { t } from './i18n';
 
 /** Seconds of history in the rolling traces and in the g-g trail. */
 const TRACE_SECONDS = 10;
@@ -296,7 +297,7 @@ export class Telemetry {
 
   /** Speed, pedals and steering over the last seconds, newest on the right. */
   private drawTraces(ctx: CanvasRenderingContext2D, b: Box): void {
-    this.title(ctx, b, 'PILOTO', `últimos ${TRACE_SECONDS} s`);
+    this.title(ctx, b, t('tele.driver'), t('tele.lastSeconds', { n: TRACE_SECONDS }));
     const left = b.x + 10;
     const right = b.x + b.w - 10;
     const top = b.y + 24;
@@ -313,7 +314,7 @@ export class Telemetry {
     // now; the trace's heading shows the top speed of the window (the end of the last straight).
     let fastest = 0;
     for (let age = 0; age < n; age++) fastest = Math.max(fastest, this.speed[this.at(age)]);
-    this.reading(ctx, left, right, top + 11, 'Velocidade', `máx. ${Math.round(fastest * 3.6)} km/h`);
+    this.reading(ctx, left, right, top + 11, t('tele.speed'), t('tele.topSpeed', { n: Math.round(fastest * 3.6) }));
     let plotTop = top + 17;
     let plotBottom = speedLane - 4;
     ctx.fillStyle = colors.faint;
@@ -346,7 +347,7 @@ export class Telemetry {
     ctx.fillText(throttleText, right - brakeWidth - 13, speedLane + 11);
     // As in `reading`, the label gives way to the values in a narrow tile.
     const room = right - left - brakeWidth - 13 - ctx.measureText(throttleText).width - 6;
-    const label = 'Acelerador · freio';
+    const label = t('tele.pedals');
     ctx.font = `12px ${FONT}`;
     const labelWidth = ctx.measureText(label).width;
     if (labelWidth > room) ctx.font = `${Math.max(9, Math.floor((12 * room) / labelWidth))}px ${FONT}`;
@@ -371,9 +372,7 @@ export class Telemetry {
 
     // Steering, centred: up is right.
     const steer = has ? this.steer[newest] : 0;
-    const steerText =
-      Math.abs(steer) < 0.03 ? 'reto' : `${Math.round(Math.abs(steer) * 100)}% ${steer > 0 ? 'dir.' : 'esq.'}`;
-    this.reading(ctx, left, right, pedalLane + 11, 'Volante', steerText);
+    this.reading(ctx, left, right, pedalLane + 11, t('tele.wheel'), steerText(steer));
     plotTop = pedalLane + 17;
     plotBottom = bottom - 2;
     const middle = (plotTop + plotBottom) / 2;
@@ -411,7 +410,7 @@ export class Telemetry {
   /** Shift lights, gear and speed. */
   private drawMotor(ctx: CanvasRenderingContext2D, b: Box, car: Car): void {
     const { shiftUpRpm } = this.cfg.car;
-    this.title(ctx, b, 'MOTOR', `${Math.round(car.rpm)} rpm`);
+    this.title(ctx, b, t('tele.engine'), `${Math.round(car.rpm)} rpm`);
     const left = b.x + 10;
     const right = b.x + b.w - 10;
 
@@ -441,12 +440,12 @@ export class Telemetry {
     ctx.fillStyle = colors.dim;
     ctx.fillText('km/h', right, baseline + 13);
     ctx.textAlign = 'left';
-    ctx.fillText('marcha', left, baseline + 13);
+    ctx.fillText(t('tele.gear'), left, baseline + 13);
   }
 
   /** DRS (available, open) and the aerodynamic loads. */
   private drawAero(ctx: CanvasRenderingContext2D, b: Box, car: Car, track: Track): void {
-    this.title(ctx, b, 'AERO', `arrasto ${decimal(car.drag / 1000, 1)} kN`);
+    this.title(ctx, b, t('tele.aero'), t('tele.drag', { n: decimal(car.drag / 1000, 1) }));
     const left = b.x + 10;
     const right = b.x + b.w - 10;
     const canOpen = track.drs[car.index] === 1 && car.vx >= DRS_MIN_SPEED;
@@ -476,24 +475,24 @@ export class Telemetry {
     ctx.font = `11px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = car.drs > 0.5 || canOpen ? colors.greenOnAsphalt : colors.dim;
-    ctx.fillText(car.drs > 0.5 ? 'aberto' : canOpen ? 'pode abrir' : 'fechado', left, pillY + pillH + 17);
+    ctx.fillText(t(car.drs > 0.5 ? 'tele.drsOpen' : canOpen ? 'tele.drsCanOpen' : 'tele.drsClosed'), left, pillY + pillH + 17);
 
     const weight = (this.cfg.car.mass + car.fuel) * this.cfg.car.gravity;
     ctx.textAlign = 'right';
     ctx.fillStyle = colors.dim;
-    ctx.fillText('Downforce', right, pillY + 9);
+    ctx.fillText(t('tele.downforce'), right, pillY + 9);
     ctx.font = `600 13px ${FONT}`;
     ctx.fillStyle = colors.paper;
     ctx.fillText(`${decimal(car.downforce / 1000, 1)} kN`, right, pillY + 23);
     ctx.font = `11px ${FONT}`;
     ctx.fillStyle = colors.purpleOnAsphalt;
-    ctx.fillText(`${decimal(car.downforce / weight, 1)}× o peso`, right, pillY + pillH + 17);
+    ctx.fillText(t('tele.weight', { n: decimal(car.downforce / weight, 1) }), right, pillY + pillH + 17);
   }
 
   /** ERS battery, the MGU-K deploying or harvesting, and fuel. */
   private drawEnergy(ctx: CanvasRenderingContext2D, b: Box, car: Car): void {
     const { batteryCapacity, ersPower, startFuel } = this.cfg.car;
-    this.title(ctx, b, 'ENERGIA');
+    this.title(ctx, b, t('tele.energy'));
     const left = b.x + 10;
     const right = b.x + b.w - 10;
     const rows = b.h - 24;
@@ -501,7 +500,7 @@ export class Telemetry {
     let y = b.y + 24 + Math.min(14, rowH * 0.42);
 
     // Battery: a cell drawn as a battery, filled amber.
-    this.reading(ctx, left, right, y, 'Bateria', `${decimal(car.battery, 1)} MJ`);
+    this.reading(ctx, left, right, y, t('tele.battery'), `${decimal(car.battery, 1)} MJ`);
     const cellY = y + 6;
     const cellW = right - left - 4;
     ctx.strokeStyle = colors.dim;
@@ -532,20 +531,20 @@ export class Telemetry {
     ctx.font = `10.5px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = harvesting ? colors.harvest : colors.quiet;
-    ctx.fillText('recupera', left, barY + 18);
+    ctx.fillText(t('tele.harvest'), left, barY + 18);
     ctx.textAlign = 'right';
     ctx.fillStyle = deploying ? colors.deploy : colors.quiet;
-    ctx.fillText('entrega', right, barY + 18);
+    ctx.fillText(t('tele.deploy'), right, barY + 18);
 
     // Fuel.
     y += rowH;
-    this.reading(ctx, left, right, y, 'Combustível', `${decimal(car.fuel, 1)} kg`);
+    this.reading(ctx, left, right, y, t('tele.fuel'), `${decimal(car.fuel, 1)} kg`);
     this.gauge(ctx, left, y + 7, right - left, 6, car.fuel / startFuel, colors.paper);
   }
 
   /** Plan view of the car: tyres coloured by temperature, with load and wear; brake discs below. */
   private drawTyres(ctx: CanvasRenderingContext2D, b: Box, car: Car): void {
-    this.title(ctx, b, 'PNEUS E FREIOS');
+    this.title(ctx, b, t('tele.tyres'));
     // Each tyre's read-out is three lines centred on its axle: keep the front ones under the
     // title and the rear ones over the brake line, and leave room for them at the sides.
     // The front wing (a metre ahead of the axle) also stays clear of the title.
@@ -601,20 +600,20 @@ export class Telemetry {
       ctx.font = `11px ${FONT}`;
       ctx.fillStyle = colors.dim;
       ctx.fillText(`${decimal(car.wheelLoad[i] / 1000, 1)} kN`, textX, y + 5);
-      ctx.fillText(`${decimal(car.tyreWear[i] * 100, 1)}% gasto`, textX, y + 17);
+      ctx.fillText(t('tele.wear', { n: decimal(car.tyreWear[i] * 100, 1) }), textX, y + 17);
     }
 
-    // Brake discs, front (D) and rear (T), glowing with their temperature.
+    // Brake discs, front and rear, glowing with their temperature.
     const footY = b.y + b.h - 9;
     ctx.font = `11px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = colors.dim;
-    ctx.fillText('Freios', b.x + 10, footY);
+    ctx.fillText(t('tele.brakes'), b.x + 10, footY);
     let x = b.x + b.w - 10;
     ctx.textAlign = 'right';
     for (let k = 1; k >= 0; k--) {
       const temp = car.brakeTemp[k];
-      const label = k === 0 ? 'D' : 'T';
+      const label = t(k === 0 ? 'tele.front' : 'tele.rear');
       ctx.font = `600 12px ${FONT}`;
       ctx.fillStyle = colors.paper;
       const value = `${Math.round(temp)}°`;
@@ -634,7 +633,7 @@ export class Telemetry {
 
   /** The g-g circle: where the tyres' force points, with a short trail. */
   private drawForces(ctx: CanvasRenderingContext2D, b: Box, car: Car): void {
-    this.title(ctx, b, 'FORÇAS G', `${b.w > 165 ? 'vertical' : 'vert.'} ${decimal(car.az / G, 1)} g`);
+    this.title(ctx, b, t('tele.forces'), `${t(b.w > 165 ? 'tele.vertical' : 'tele.vert')} ${decimal(car.az / G, 1)} g`);
     const top = b.y + 24;
     const bottom = b.y + b.h - 22;
     const radius = Math.max(20, Math.min((b.w - 28) / 2, (bottom - top) / 2));
@@ -691,19 +690,20 @@ export class Telemetry {
     const longitudinal = car.ax / G;
     const latValue = `${decimal(Math.abs(car.ay / G), 1)} g`;
     const longValue = `${decimal(Math.abs(longitudinal), 1)} g`;
-    const longLabel = longitudinal < -0.05 ? 'freada' : 'tração';
+    const latLabel = t('tele.lat');
+    const longLabel = t(longitudinal < -0.05 ? 'tele.braking' : 'tele.traction');
     ctx.font = `600 12px ${FONT}`;
     const values = ctx.measureText(latValue).width + ctx.measureText(longValue).width;
     let size = 11;
     ctx.font = `${size}px ${FONT}`;
-    const labels = ctx.measureText('lat.').width + ctx.measureText(longLabel).width;
+    const labels = ctx.measureText(latLabel).width + ctx.measureText(longLabel).width;
     const room = b.w - 20 - values - 14;
     if (labels > room) size = Math.max(8.5, Math.floor((11 * room) / labels));
     ctx.font = `${size}px ${FONT}`;
     ctx.fillStyle = colors.dim;
     ctx.textAlign = 'left';
-    ctx.fillText('lat.', b.x + 10, footY);
-    const latX = b.x + 10 + ctx.measureText('lat.').width + 4;
+    ctx.fillText(latLabel, b.x + 10, footY);
+    const latX = b.x + 10 + ctx.measureText(latLabel).width + 4;
     ctx.font = `600 12px ${FONT}`;
     const longWidth = ctx.measureText(longValue).width;
     ctx.fillStyle = colors.paper;
@@ -718,8 +718,8 @@ export class Telemetry {
   /** Elevation along the whole lap, the DRS zones, and where the leader is now. */
   private drawProfile(ctx: CanvasRenderingContext2D, b: Box, track: Track, car: Car): void {
     const slope = Math.tan(car.pitch) * 100;
-    const slopeText = Math.abs(slope) < 0.8 ? 'plano' : `${slope > 0 ? 'subida' : 'descida'} ${Math.abs(slope).toFixed(0)}%`;
-    const relief = `${Math.round(track.maxZ - track.minZ)} m de desnível`;
+    const slopeText = Math.abs(slope) < 0.8 ? t('tele.flat') : t(slope > 0 ? 'tele.uphill' : 'tele.downhill', { n: Math.abs(slope).toFixed(0) });
+    const relief = t('tele.relief', { n: Math.round(track.maxZ - track.minZ) });
     const area = this.profileArea(b);
     const { left, top, width, height } = area;
 
@@ -728,7 +728,7 @@ export class Telemetry {
     ctx.textAlign = 'left';
     ctx.font = `600 11px ${FONT}`;
     ctx.fillStyle = colors.dim;
-    ctx.fillText('ALTIMETRIA DA VOLTA', b.x + 10, b.y + 17);
+    ctx.fillText(t('tele.profile'), b.x + 10, b.y + 17);
     ctx.font = `600 12px ${FONT}`;
     ctx.fillStyle = colors.paper;
     if (this.narrow) {

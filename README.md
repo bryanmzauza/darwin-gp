@@ -13,7 +13,7 @@ Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o qu
 ```bash
 npm install
 npm run dev              # abre a simulação em http://localhost:5173
-npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática e da corrida de ouro
+npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática, dos dois idiomas e da corrida de ouro
 npm run golden           # refaz a corrida de ouro e compara com a gravada, bit a bit
 npm run typecheck        # checagem de tipos
 npm run build            # versão estática em dist/
@@ -35,11 +35,13 @@ A URL reproduz um treino: a mesma seed, o mesmo circuito e o mesmo algoritmo dã
 | `seed` | um número inteiro | `1` |
 | `view` | `chase`, `tv`, `onboard`, `aerial`, `map` | `chase` |
 | `speed` | `1`, `4`, `16`, `max` | `4` |
+| `lang` | `pt`, `en` | o idioma do navegador (português, ou inglês para qualquer outro); a escolha nos botões PT/EN fica lembrada na próxima visita |
 
 Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página não conhece volta para o padrão.
 
 ## O que aparece na tela
 
+- **Cabeçalho**, no alto: geração, carros na pista, melhor volta, recorde e o seletor de idioma **PT/EN**, que troca a página inteira na hora, sem reiniciar o treino.
 - **Rede do líder**, à esquerda. Os 25 sensores agrupados pelo que são (visão, posição, corpo, mapa, carro), os 12 neurônios e as duas saídas, com o que elas estão pedindo ao carro naquele instante ("21% dir.", "268 km/h"). Cada ligação aparece com o sinal que está carregando agora (peso × ativação): azul excita o neurônio seguinte, laranja inibe, e as que não estão fazendo nada somem.
 - **Vista 3D**, no centro, com quatro câmeras (perseguição, TV, onboard e aérea) e o mapa 2D.
 - **Telemetria do líder**, embaixo, agrupada como na tela de um engenheiro de pista:
@@ -313,7 +315,7 @@ src/
   core/          simulação pura, sem DOM: pista 3D, carro de F1, sensores, rede, treino
   core/circuits/ os doze circuitos (traçado, relevo e dados de cada um)
   evolution/     os cinco algoritmos, todos com a mesma interface ask/tell
-  ui/            telemetria, rede, circuito e bandeiras, gráfico de evolução, mapa 2D (Canvas 2D)
+  ui/            telemetria, rede, circuito e bandeiras, gráfico de evolução, mapa 2D (Canvas 2D), textos em português e inglês
   ui/gl/         vista 3D em WebGL 2: carro, pinturas, shaders, câmeras
   ui/gl/scene/   cenário: terreno, pista, entorno, construções, vegetação, temas por circuito
   main.ts        liga a interface ao treino
