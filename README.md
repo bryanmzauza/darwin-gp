@@ -13,7 +13,8 @@ Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o qu
 ```bash
 npm install
 npm run dev              # abre a simulação em http://localhost:5173
-npm test                 # testes do núcleo, da física, dos circuitos e dos algoritmos
+npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática e de ouro
+npm run golden           # refaz a corrida de ouro e compara com a gravada, bit a bit
 npm run typecheck        # checagem de tipos
 npm run build            # versão estática em dist/
 npm run reference        # piloto de referência: uma volta em cada circuito, comparada com a pole
@@ -173,7 +174,7 @@ Saída de `npm run reference` (a volta lançada é a melhor das voltas 2 e 3, pa
 | Ímola | Itália | 4,909 km | 19 | 33 m | 84,3 s | 75 s | +12,4% |
 | Bahrein | Bahrein | 5,412 km | 15 | 15 m | 99,3 s | 90 s | +10,3% |
 
-A pole de referência é aproximada, de temporadas recentes. O piloto de referência fica de 8% a 19% acima dela, dentro da janela de −5% a +25% que o teste exige: mais rápido que a pole indicaria aderência demais. Parte da diferença vem do próprio piloto, que guarda 6% de margem de aderência e mantém o carro um metro dentro da borda. A outra parte vem da largura nominal da pista e das zebras, que aqui não contam.
+A pole de referência é aproximada, de temporadas recentes. O piloto de referência fica de 8,4% a 19,2% acima dela, dentro da janela de −5% a +25% que o teste exige: mais rápido que a pole indicaria aderência demais. Parte da diferença vem do próprio piloto, que guarda 6% de margem de aderência e mantém o carro um metro dentro da borda. A outra parte vem da largura nominal da pista e das zebras, que aqui não contam.
 
 No conjunto de dados de origem, o traçado de cada circuito é uma linha poligonal desenhada à mão. A suavização mexe na direção da linha, não nas posições, para não arredondar os grampos: o de Mônaco fica com 12 m de raio na linha central. A inclinação lateral fica em até 3° nas curvas, com uma exceção real: as curvas compensadas de Zandvoort, com até 19°.
 
@@ -197,7 +198,7 @@ Escrita em **WebGL 2 puro, sem engine nem dependências**.
   - areia, pedra e torres de iluminação no Bahrein.
 
   Todos os circuitos têm zebras na entrada, no ápice e na saída das curvas, brita ou asfalto nas áreas de escape conforme a velocidade da curva, guard-rails, barreiras de pneus, telas de proteção e arquibancadas com público. Também têm grid de largada pintado, pórtico com as luzes, pit lane com boxes, placas de 150/100/50 m e de DRS, postos de fiscal e painéis com blocos de cor no lugar de anúncios.
-- **Para caber no navegador**, o cenário é dividido em blocos que só são desenhados quando a câmera os vê. As árvores são instanciadas e ganham versão simplificada de longe. Com 120 carros em Spa, a 1600×1000, numa Radeon 780M (uma GPU integrada), a página acompanha o ritmo de quadros do próprio navegador nas quatro câmeras: nas medições, de 56 a 60 quadros por segundo, o mesmo que uma página vazia.
+- **Para caber no navegador**, o cenário é dividido em blocos que só são desenhados quando a câmera os vê. As árvores são instanciadas e ganham versão simplificada de longe. Com 120 carros em Spa, a 1600×1000, numa GPU integrada, a página acompanha o ritmo de quadros do próprio navegador nas quatro câmeras: nas medições, de 56 a 60 quadros por segundo, o mesmo que uma página vazia.
 
 Câmeras:
 - **Perseguição:** baixa e perto, como numa transmissão. A câmera atrasa um pouco em relação ao carro, que desliza no quadro nas curvas.
@@ -222,7 +223,7 @@ Todos falam o mesmo protocolo de dois verbos, `ask()` (quais pilotos quer testar
 | Estratégia evolutiva | (μ/μ_w, λ) com passo autoadaptativo: move a média da distribuição na direção dos melhores e ajusta σ sozinha. |
 | Evolução diferencial | current-to-pbest/1/bin com parâmetros autoadaptativos: o desafiante de cada piloto é ele mesmo, puxado na direção de um dos melhores e empurrado pela diferença entre outros dois. A escala e a taxa de cruzamento de cada um são sorteadas em torno de médias que seguem os desafiantes que venceram. |
 
-Nos circuitos reais, com a rede atual (25 sensores), 120 gerações e 10 seeds em cada um dos cinco circuitos testados, **a estratégia evolutiva, o algoritmo genético e a evolução diferencial aprendem de forma confiável**. A estratégia evolutiva e o algoritmo genético completaram a corrida nas 50 tentativas, e a evolução diferencial em 47 de 50 (7 de 10 em Mônaco). A subida de encosta completou 28 de 50, só 1 de 10 em Mônaco: um único piloto fica preso num ótimo local com facilidade. A busca aleatória ainda não foi medida com a rede atual; na medição anterior, não completou nenhuma volta. Os números detalhados da medição anterior estão abaixo.
+Nos circuitos reais, com a rede atual (25 sensores), 120 gerações e 10 seeds em cada um dos cinco circuitos testados, **a estratégia evolutiva, o algoritmo genético e a evolução diferencial aprendem de forma confiável**. A estratégia evolutiva completou a corrida nas 50 tentativas, o algoritmo genético em 49 de 50 (9 de 10 em Mônaco) e a evolução diferencial em 48 de 50 (8 de 10 em Mônaco). A subida de encosta completou 29 de 50, só 1 de 10 em Mônaco: um único piloto fica preso num ótimo local com facilidade. A busca aleatória não completou nenhuma das 50: deu uma volta em 5 delas, nunca as duas seguidas. Os números de cada circuito estão abaixo.
 
 ## Benchmark
 
@@ -230,73 +231,80 @@ Nos circuitos reais, com a rede atual (25 sensores), 120 gerações e 10 seeds e
 npm run bench -- --track interlagos,spielberg,monza,spa,monaco --seeds 10 --generations 120 --workers 8
 ```
 
-Cada algoritmo treina do zero em 10 seeds, com 60 carros por geração e até 120 gerações. O treino de cada seed para na primeira corrida completa (duas voltas seguidas sem sair da pista). Foram 250 treinos em 390 s, num Ryzen 7 8700G com 8 threads. O `bench` empacota o script com o Vite antes de rodar, porque assim a simulação fica bem mais rápida do que pelo `tsx`. Outras opções: `--algorithms es,genetic`, `--population`.
-
-Tudo daqui até o fim desta seção (as tabelas, o que elas mostram, a volta de 84,7 s e o tempo por geração) foi medido com a rede anterior, de 23 sensores, e com a evolução diferencial anterior (DE/rand/1/bin, com escala e cruzamento fixos). Vai ser medido de novo.
+Cada algoritmo treina do zero em 10 seeds, com 60 carros por geração e até 120 gerações. O treino de cada seed para na primeira corrida completa (duas voltas seguidas sem sair da pista). Foram 250 treinos em 349 s, num processador de desktop com 8 threads. O `bench` empacota o script com o Vite antes de rodar, porque assim a simulação fica bem mais rápida do que pelo `tsx`. Outras opções: `--algorithms es,genetic`, `--population`.
 
 **Interlagos** (4309 m):
 
 | Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |
 |---|---|---|---|---|---|
 | Busca aleatória | 0/10 | n/a | 0/10 | n/a | n/a |
-| Subida de encosta | 2/10 | 57 | 2/10 | 61 | 259.8 |
-| Algoritmo genético | 10/10 | 32 | 10/10 | 33 | 233.7 |
-| Estratégia evolutiva | 10/10 | 26 | 10/10 | 29 | 226.7 |
-| Evolução diferencial | 0/10 | n/a | 0/10 | n/a | n/a |
+| Subida de encosta | 7/10 | 23 | 7/10 | 24 | 239.0 |
+| Algoritmo genético | 10/10 | 16 | 10/10 | 17 | 232.0 |
+| Estratégia evolutiva | 10/10 | 13 | 10/10 | 14 | 236.5 |
+| Evolução diferencial | 10/10 | 43 | 10/10 | 51 | 244.8 |
 
 **Spielberg** (4318 m):
 
 | Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |
 |---|---|---|---|---|---|
-| Busca aleatória | 0/10 | n/a | 0/10 | n/a | n/a |
-| Subida de encosta | 5/10 | 38 | 4/10 | 48 | 217.8 |
-| Algoritmo genético | 10/10 | 19 | 10/10 | 19 | 196.0 |
-| Estratégia evolutiva | 10/10 | 19 | 10/10 | 21 | 218.7 |
-| Evolução diferencial | 0/10 | n/a | 0/10 | n/a | n/a |
+| Busca aleatória | 2/10 | 54 | 0/10 | n/a | 298.8 |
+| Subida de encosta | 8/10 | 13 | 8/10 | 16 | 221.4 |
+| Algoritmo genético | 10/10 | 13 | 10/10 | 15 | 225.2 |
+| Estratégia evolutiva | 10/10 | 10 | 10/10 | 10 | 220.1 |
+| Evolução diferencial | 10/10 | 32 | 10/10 | 32 | 226.8 |
 
 **Monza** (5793 m):
 
 | Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |
 |---|---|---|---|---|---|
-| Busca aleatória | 0/10 | n/a | 0/10 | n/a | n/a |
-| Subida de encosta | 4/10 | 94 | 4/10 | 99 | 282.0 |
-| Algoritmo genético | 10/10 | 33 | 10/10 | 35 | 259.3 |
-| Estratégia evolutiva | 10/10 | 24 | 10/10 | 24 | 316.0 |
-| Evolução diferencial | 1/10 | 97 | 1/10 | 97 | 358.9 |
+| Busca aleatória | 2/10 | 56 | 0/10 | n/a | 390.5 |
+| Subida de encosta | 6/10 | 19 | 5/10 | 28 | 347.2 |
+| Algoritmo genético | 10/10 | 20 | 10/10 | 23 | 289.5 |
+| Estratégia evolutiva | 10/10 | 11 | 10/10 | 14 | 292.9 |
+| Evolução diferencial | 10/10 | 42 | 10/10 | 49 | 301.8 |
 
 **Spa-Francorchamps** (7004 m):
 
 | Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |
 |---|---|---|---|---|---|
-| Busca aleatória | 0/10 | n/a | 0/10 | n/a | n/a |
-| Subida de encosta | 4/10 | 91 | 3/10 | 98 | 349.4 |
-| Algoritmo genético | 10/10 | 48 | 10/10 | 51 | 366.7 |
-| Estratégia evolutiva | 10/10 | 31 | 10/10 | 33 | 370.9 |
-| Evolução diferencial | 0/10 | n/a | 0/10 | n/a | n/a |
+| Busca aleatória | 1/10 | 106 | 0/10 | n/a | 500.8 |
+| Subida de encosta | 8/10 | 21 | 8/10 | 32 | 381.7 |
+| Algoritmo genético | 10/10 | 21 | 10/10 | 24 | 341.2 |
+| Estratégia evolutiva | 10/10 | 14 | 10/10 | 17 | 389.5 |
+| Evolução diferencial | 10/10 | 80 | 10/10 | 81 | 422.6 |
 
 **Mônaco** (3337 m):
 
 | Algoritmo | 1ª volta (sucesso) | 1ª volta (mediana ger.) | Corrida completa (sucesso) | Corrida (mediana ger.) | Melhor volta (mediana s) |
 |---|---|---|---|---|---|
 | Busca aleatória | 0/10 | n/a | 0/10 | n/a | n/a |
-| Subida de encosta | 0/10 | n/a | 0/10 | n/a | n/a |
-| Algoritmo genético | 7/10 | 65 | 7/10 | 77 | 203.5 |
-| Estratégia evolutiva | 10/10 | 56 | 9/10 | 57 | 196.3 |
-| Evolução diferencial | 0/10 | n/a | 0/10 | n/a | n/a |
+| Subida de encosta | 1/10 | 90 | 1/10 | 90 | 185.0 |
+| Algoritmo genético | 9/10 | 30 | 9/10 | 35 | 188.1 |
+| Estratégia evolutiva | 10/10 | 27 | 10/10 | 37 | 203.5 |
+| Evolução diferencial | 10/10 | 84 | 8/10 | 102 | 210.7 |
 
 O que as tabelas mostram:
 
-- **A estratégia evolutiva e o algoritmo genético completam a corrida em todas as seeds de Interlagos, Spielberg, Monza e Spa.** Em Mônaco, a estratégia evolutiva completa em 9 de 10 e o genético em 7 de 10. Na mediana, a estratégia evolutiva completa a corrida antes em quatro dos cinco circuitos (24ª geração em Monza, 29ª em Interlagos, 33ª em Spa, 57ª em Mônaco); em Spielberg o genético chega antes, na 19ª contra a 21ª.
-- **Mônaco é o mais difícil**: curto, mas o mais estreito (10 m) e cheio de curvas lentas. A estratégia evolutiva precisa de 57 gerações na mediana e o genético de 77, e é o único circuito onde os dois perdem seeds.
-- **A subida de encosta funciona às vezes**: completa a corrida em 0 a 4 seeds de cada 10, conforme o circuito. Com um piloto só, ela fica presa num ótimo local com facilidade.
-- **A busca aleatória não completou nenhuma volta** em 120 gerações, e **a evolução diferencial completou uma única corrida** (uma seed de Monza, na 97ª geração). Nas pistas inventadas de 2 km da versão anterior as duas chegavam lá às vezes. Num circuito real de 3 a 7 km, com um carro de F1, o sorteio não acerta um piloto que dê a volta, e a evolução diferencial, que já era a mais lenta para convergir, quase nunca chega lá em 120 gerações. É por isso que a comparação usa várias seeds e reporta taxa de sucesso e mediana: uma execução de sorte não prova nada.
-- **A coluna de melhor volta é a volta da geração em que a corrida foi completada pela primeira vez**, de pilotos ainda cautelosos, não o limite do carro. Com mais treino eles ficam bem mais rápidos:
+- **A estratégia evolutiva completa a corrida nas 50 tentativas, e o algoritmo genético e a evolução diferencial em todas as seeds de Interlagos, Spielberg, Monza e Spa.** Em Mônaco, o genético completa em 9 de 10 e a evolução diferencial em 8 de 10. Na mediana, a estratégia evolutiva completa a corrida antes em quatro dos cinco circuitos (10ª geração em Spielberg, 14ª em Interlagos e em Monza, 17ª em Spa); em Mônaco o genético chega antes, na 35ª contra a 37ª, contando as 9 seeds em que chegou.
+- **Mônaco é o mais difícil**: o mais curto dos cinco, mas o mais estreito (10 m) e cheio de curvas lentas. É o único circuito onde o genético e a evolução diferencial perdem seeds, a estratégia evolutiva precisa de 37 gerações na mediana (de 10 a 17 nos outros quatro) e a subida de encosta completa a corrida em 1 seed de 10.
+- **A subida de encosta funciona em boa parte das seeds**: completa a corrida em 5 a 8 de cada 10 em Interlagos, Spielberg, Monza e Spa. Com um piloto só, ela fica presa num ótimo local com facilidade, e em Mônaco quase sempre.
+- **A evolução diferencial é confiável, mas lenta**: completa a corrida em 48 de 50, mas, na mediana das seeds que chegam lá, é a última em todos os circuitos, da 32ª geração em Spielberg à 102ª em Mônaco.
+- **A busca aleatória não completou nenhuma corrida** em 120 gerações. Deu uma volta em 5 das 50 tentativas (2 em Spielberg, 2 em Monza e 1 em Spa), mas nunca as duas voltas seguidas: num circuito real de 3 a 7 km, com um carro de F1, o sorteio quase nunca acerta um piloto que dê a volta. Numa seed, ele pode acertar por acaso, e é por isso que a comparação usa várias seeds e reporta taxa de sucesso e mediana: uma execução de sorte não prova nada.
+- **A coluna de melhor volta é a volta mais rápida que o treino viu até parar**: na geração da primeira corrida completa ou, se ela não veio, na 120ª. A mediana é só das seeds que deram pelo menos uma volta, e por isso a busca aleatória tem tempo sem ter corrida. São pilotos que acabaram de aprender a dar a volta, ainda cautelosos, não o limite do carro, e cada algoritmo para numa geração diferente, então essa coluna não ordena os algoritmos. Com mais treino eles ficam bem mais rápidos; `--full` faz cada seed treinar todas as gerações pedidas, em vez de parar na primeira corrida completa:
 
 ```bash
-npm run bench -- --timing --generations 300 --workers 8
+npm run bench -- --track interlagos --seeds 5 --generations 300 --workers 5 --algorithms es --full
 ```
 
-Depois de 300 gerações da estratégia evolutiva em Interlagos, a melhor volta do treino caiu para **84,7 s**, contra 79,1 s do piloto de referência e uns 70 s da pole. É sem traçado calculado e sem plano de velocidades: só os sensores. O mesmo comando mede a velocidade da simulação. Uma geração de 60 carros fazendo a corrida inteira (173,2 s de prova) roda em **1,53 s** (mediana de cinco medições).
+Depois de 300 gerações da estratégia evolutiva em Interlagos, a melhor volta do treino ficou em **84,9 s** na mediana das 5 seeds, e em 82,9 s na melhor delas, contra 79,1 s do piloto de referência e uns 70 s da pole. É sem traçado calculado e sem plano de velocidades: só os sensores.
+
+A velocidade da simulação se mede com `--timing`:
+
+```bash
+npm run bench -- --timing --algorithms es
+```
+
+O `--timing` treina a estratégia evolutiva em Interlagos até um carro completar a corrida e põe 60 cópias desse piloto para correr. Uma geração de 60 carros fazendo a corrida inteira (550,8 s de prova, porque o piloto ainda é lento) roda em **5,54 s** (mediana de cinco medições): 10,1 ms de cálculo por segundo de prova. Como o tempo depende de quanto a prova dura, é esse último número que serve para comparar.
 
 ## Estrutura
 
@@ -309,12 +317,22 @@ src/
   ui/gl/         vista 3D em WebGL 2: carro, pinturas, shaders, câmeras
   ui/gl/scene/   cenário: terreno, pista, entorno, construções, vegetação, temas por circuito
   main.ts        liga a interface ao treino
-scripts/         benchmark, piloto de referência e importador dos circuitos
-tests/           testes com node:test
+scripts/         benchmark, piloto de referência, importador dos circuitos e gravador da corrida de ouro
+tests/           testes com node:test; a corrida de ouro gravada fica em tests/fixtures/
 docs/            imagens deste README
 ```
 
-O núcleo não depende do navegador, então o mesmo código roda na página, nos testes e no benchmark. Tudo é determinístico a partir da seed: o mesmo `?seed=` reproduz o mesmo treino.
+O núcleo não depende do navegador, então o mesmo código roda na página, nos testes e no benchmark.
+
+## Determinismo
+
+O mesmo `?seed=` reproduz o mesmo treino, e um piloto faz sempre a mesma corrida, até o último bit. Para isso, o simulador e os algoritmos não usam `Math.sin`, `Math.exp` nem as outras funções do motor de JavaScript que a especificação da linguagem deixa aproximadas: ela só pede que cheguem perto do valor exato, e cada motor arredonda do seu jeito. Uma diferença no último bit, repetida por milhares de passos de física, põe o carro em outro lugar. No lugar delas entram as de `src/core/fmath.ts`, montadas só com soma, subtração, multiplicação, divisão, raiz quadrada e operações exatas, como arredondar para inteiro: o padrão IEEE 754 fixa o resultado de cada uma até o último bit, e todo motor calcula igual.
+
+Dois testes seguram isso. `tests/guard.test.ts` lê o código de `src/core` e `src/evolution` e falha se uma dessas funções do motor, ou o operador `**`, aparecer ali, ou se esse código importar algo de fora dessas duas pastas. `tests/golden.test.ts` refaz uma corrida gravada, um piloto sozinho em Spielberg, e confere a posição do carro depois de cada passo, bit a bit, e também cada circuito construído.
+
+`BRAIN_VERSION`, em `src/core/version.ts`, diz em qual simulador um piloto foi treinado. Quando muda a física, os sensores, a rede, os circuitos, a regra da volta, `fmath.ts` ou até a ordem das contas no simulador, ela muda junto, no mesmo commit, e a corrida é gravada de novo com `npm run golden -- --write`, que se recusa a gravar uma corrida ou um circuito diferente com a mesma versão.
+
+O que foi comparado: no Node 20 e num navegador, os dois com o motor V8, a corrida de ouro, os doze circuitos e uma pista sorteada, três gerações de treino com cada um dos cinco algoritmos e as nove funções matemáticas que `fmath.ts` substitui deram exatamente os mesmos bits. SpiderMonkey e JavaScriptCore, os motores de outros navegadores, não foram comparados. O que deve levar o mesmo resultado até eles é o desenho (só operações que todo motor calcula igual, e o teste que barra as outras), mas isso ainda não foi medido.
 
 ## Publicando a demo
 
