@@ -346,6 +346,8 @@ O que foi comparado: no Node 20 e num navegador, os dois com o motor V8, a corri
 
 O workflow em `.github/workflows/deploy.yml` roda os testes, gera o build e publica no GitHub Pages a cada push na `main`. Basta ativar em *Settings → Pages → Source: GitHub Actions*.
 
+O workflow também passa ao build o endereço do site, em `SITE_URL` (terminado em `/`). Com ele, o build acrescenta à prévia do link (título, descrição) a imagem `public/og.jpg`, por endereço absoluto, e o endereço da página. Um build local sem `SITE_URL` sai sem imagem de prévia; para conferir, `SITE_URL=https://exemplo.test/darwin-gp/ npm run build`.
+
 ## Créditos e dados
 
 - **Traçados dos circuitos:** [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), licença MIT, fixado no commit `fda4a2f`. O importador (`npm run import:circuits`) projeta, suaviza, escala para o comprimento oficial e grava o resultado em `src/core/circuits/`. O aviso de licença completo está em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

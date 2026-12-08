@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { ogTags } from './scripts/ogTags';
 
 // The circuit centrelines ship inside the bundle, so their MIT notice ships with it.
 function thirdPartyNotices(): Plugin {
@@ -16,8 +17,19 @@ function thirdPartyNotices(): Plugin {
   };
 }
 
+// Link preview tags; the image and the page's address only when the deploy passes SITE_URL (see scripts/ogTags.ts).
+function ogPreview(): Plugin {
+  return {
+    name: 'og-preview',
+    transformIndexHtml(html) {
+      const tags = ogTags(process.env.SITE_URL).replaceAll('\n', '\n    ');
+      return html.replace('</head>', `  ${tags}\n  </head>`);
+    },
+  };
+}
+
 // Relative base so the build works both on a custom domain and under /<repo>/ on GitHub Pages.
 export default defineConfig({
   base: './',
-  plugins: [thirdPartyNotices()],
+  plugins: [thirdPartyNotices(), ogPreview()],
 });
