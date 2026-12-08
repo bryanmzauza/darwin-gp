@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/core.test.ts tests/vehicle.test.ts tests/circuits.test.ts tests/evolution.test.ts tests/fmath.test.ts tests/guard.test.ts tests/i18n.test.ts tests/focus.test.ts tests/shortcuts.test.ts tests/urlSeed.test.ts tests/toasts.test.ts tests/sparkline.test.ts tests/crashMarks.test.ts tests/ghost.test.ts tests/ghostKeeper.test.ts tests/networkLayout.test.ts tests/ogTags.test.ts tests/genomeCodec.test.ts tests/names.test.ts tests/evaluation.test.ts tests/golden.test.ts tests/golden-reference.test.ts",
+    "test": "tsx --test tests/core.test.ts tests/vehicle.test.ts tests/circuits.test.ts tests/evolution.test.ts tests/fmath.test.ts tests/guard.test.ts tests/i18n.test.ts tests/focus.test.ts tests/shortcuts.test.ts tests/urlSeed.test.ts tests/toasts.test.ts tests/sparkline.test.ts tests/crashMarks.test.ts tests/ghost.test.ts tests/ghostKeeper.test.ts tests/networkLayout.test.ts tests/ogTags.test.ts tests/genomeCodec.test.ts tests/names.test.ts tests/evaluation.test.ts tests/pilotStore.test.ts tests/timeChecks.test.ts tests/golden.test.ts tests/golden-reference.test.ts",
     "bench": "vite build --ssr scripts/benchmark.ts --outDir .cache/bench --emptyOutDir --target node20 --logLevel warn && node .cache/bench/benchmark.js",
     "reference": "tsx scripts/reference.ts",
     "golden": "tsx scripts/golden.ts",
