@@ -181,7 +181,7 @@ describe('simulation', () => {
     assert.equal(genomeSize(netShape(defaultConfig)), 338);
   });
 
-  it('names every input and output for the interface, and gives every car its own state', () => {
+  it('gives every car its own state arrays', () => {
     const episode = new Episode(trackById('interlagos'), [new Float32Array(dim), new Float32Array(dim)], cfg);
     const [a, b] = episode.cars;
     for (const key of ['tyreTemp', 'tyreWear', 'wheelLoad', 'brakeTemp', 'inputs', 'hidden', 'outputs'] as const) {

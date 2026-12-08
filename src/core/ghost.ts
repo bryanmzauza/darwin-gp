@@ -38,10 +38,10 @@ const CHANNELS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'steer', 'vx'] as c
 type Channel = (typeof CHANNELS)[number];
 
 /**
- * Drives `genome` alone through the race it ran in and records the lap that took `lapTime`, or
- * null if the car leaves the track or the race ends before driving it. Cars in a race never touch
- * each other, so alone, with the same options, the car drives every lap exactly as it did among
- * the others, and the lap is found by its time compared bit for bit.
+ * Drives `genome` alone through the race it ran in and records the first lap that took `lapTime`,
+ * or null if the car leaves the track or the race ends before driving it. Cars in a race never
+ * touch each other, so alone, with the same options, the car drives every lap exactly as it did
+ * among the others, and the lap is found by its time compared bit for bit.
  */
 export function recordLap(track: Track, genome: Float32Array, cfg: SimConfig, lapTime: number, options?: EpisodeOptions): GhostLap | null {
   const episode = new Episode(track, [genome], cfg, options);

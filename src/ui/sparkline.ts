@@ -42,7 +42,8 @@ export class Sparkline {
     const right = width - PAD;
     const top = PAD;
     const bottom = height - PAD;
-    // A single generation, or a record that has not moved: a level line through the middle.
+    // A record that has not moved: a level line through the middle. A single generation draws no
+    // line at all, only the dot at the right end.
     const yOf = (value: number) => (high === low ? (top + bottom) / 2 : bottom - ((value - low) / (high - low)) * (bottom - top));
     const xOf = (i: number) => (points.length === 1 ? right : left + (i / (points.length - 1)) * (right - left));
 

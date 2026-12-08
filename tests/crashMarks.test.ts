@@ -39,6 +39,8 @@ describe('crash marks', () => {
     const marks = new CrashMarks();
     marks.add(10, [car(7, 8, 'crashed')]);
     const alphaAt = (current: number) => shown(marks, current).map(([, , alpha]) => alpha);
+    // A generation's marks appear once it has ended, not while it still races.
+    assert.deepEqual(shown(marks, 10), []);
     assert.deepEqual(shown(marks, 11), [[7, 8, 1]]);
     assert.equal(alphaAt(16).length, 1);
     assert.ok(Math.abs(alphaAt(16)[0] - 1 / 6) < 1e-12, `alpha ${alphaAt(16)[0]} at age 5`);

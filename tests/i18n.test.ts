@@ -7,6 +7,7 @@ import { defaultConfig } from '../src/core/config';
 import { inputKeys, OUTPUT_KEYS } from '../src/core/simulation';
 import type { Track } from '../src/core/track';
 import { circuits } from '../src/core/tracks';
+import { algorithms } from '../src/evolution';
 import { countryName, en, format, inputHelp, inputLabel, pickLang, pt, trackName } from '../src/ui/i18n';
 import { readItem, writeItem } from '../src/ui/storage';
 
@@ -139,6 +140,10 @@ describe('interface language', () => {
     assert.equal(countryName(undefined), 'pista sorteada');
   });
 
+  it('names every algorithm as the benchmark does, in Portuguese', () => {
+    for (const algorithm of algorithms) assert.equal(text(pt, `algo.${algorithm.id}`), algorithm.name, algorithm.id);
+  });
+
   it('writes English without Portuguese letters', () => {
     const portuguese = Object.entries(en).filter(([, value]) => /[ãõçêâôáéíóúà]/i.test(value));
     assert.deepEqual(portuguese, []);
@@ -150,7 +155,11 @@ describe('interface language', () => {
 
   it('keeps interface text out of the code: no accented letter outside i18n.ts', () => {
     const files = interfaceSources();
-    assert.ok(files.some((file) => name(file) === 'src/ui/networkView.ts') && files.length > 10, files.map(name).join(', '));
+    // A file of src/ui itself and one in a folder under it: the scan goes down every level.
+    for (const expected of ['src/ui/networkView.ts', 'src/ui/gl/renderer3d.ts']) {
+      assert.ok(files.some((file) => name(file) === expected), `${expected} not scanned: ${files.map(name).join(', ')}`);
+    }
+    assert.ok(files.length > 10, files.map(name).join(', '));
     const hits: string[] = [];
     for (const file of files) {
       stripComments(readFileSync(file, 'utf8'))

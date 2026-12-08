@@ -38,4 +38,14 @@ describe('network view rows', () => {
   it('puts the rows where the network view drew them before', () => {
     assert.deepEqual(Array.from(rows.y), BEFORE);
   });
+
+  it('caps a row at 22 px on a tall canvas, the rows centred in it', () => {
+    const tall = inputRows(groups, 1200);
+    assert.equal(tall.pitch, 22);
+    assert.ok(Math.abs(tall.y[1] - tall.y[0] - 22) < 1e-3, `${tall.y[1] - tall.y[0]} px between rows`);
+    // As much room above the first group's heading (under the 40 px title) as below the last row (over the 30 px legend).
+    const above = tall.y[0] - 22 / 2 - 22 * 0.85 - 40;
+    const below = 1200 - 30 - (tall.y[24] + 22 / 2);
+    assert.ok(above > 100 && Math.abs(above - below) < 1e-3, `${above} px above, ${below} px below`);
+  });
 });

@@ -24,6 +24,20 @@ function raceAmongOthers(): Episode {
 }
 
 const newPose = (): GhostPose => ({ x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, steer: 0, vx: 0 });
+const CHANNELS = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'steer', 'vx'] as const;
+
+/** The steps, counted from the start, after which the golden driver ended its first two laps. */
+function firstLapEnds(): [number, number] {
+  const episode = new Episode(track, [genomeFromBase64(fixture.genome)], cfg);
+  const car = episode.cars[0];
+  const ends: number[] = [];
+  for (let step = 1; ends.length < 2 && !episode.done; step++) {
+    episode.step();
+    if (car.laps > ends.length) ends.push(step);
+  }
+  assert.equal(ends.length, 2);
+  return [ends[0], ends[1]];
+}
 
 describe('ghost lap', () => {
   it('records the fastest lap of a car raced among others, to the bit', () => {
@@ -33,8 +47,15 @@ describe('ghost lap', () => {
     assert.ok(ghost);
     assert.ok(Object.is(ghost.lapTime, car0.bestLap));
     assert.equal(ghost.dt, cfg.dt);
-    assert.ok(Math.abs(ghost.x.length - (Math.round(car0.bestLap / cfg.dt) + 1)) <= 1, `${ghost.x.length} samples`);
-    for (const key of ['y', 'z', 'heading', 'pitch', 'roll', 'steer', 'vx'] as const) assert.equal(ghost[key].length, ghost.x.length, key);
+    // Lap 2 holds the pose after every step from the end of lap 1 to its own end, both included.
+    const [lap1End, lap2End] = firstLapEnds();
+    assert.equal(ghost.x.length, lap2End - lap1End + 1);
+    for (const key of CHANNELS) assert.equal(ghost[key].length, ghost.x.length, key);
+    // It starts exactly where lap 1 ended: one lap's last sample is the next one's first.
+    const lap1 = recordLap(track, car0.genome, cfg, fixture.laps[0], { carIdOffset: 0 });
+    assert.ok(lap1);
+    assert.equal(lap1.x.length, lap1End + 1);
+    for (const key of CHANNELS) assert.equal(ghost[key][0], lap1[key][lap1[key].length - 1], key);
   });
 
   it('records the standing-start lap too, starting where the race starts', () => {
@@ -70,6 +91,9 @@ describe('ghost lap', () => {
       assert.equal(ghostPose(ghost, t, pose), true, `t ${t}`);
       assert.equal(pose.x, x, `t ${t}`);
     }
+    // Outside the lap the pose is left as it was: the view keeps nothing half-written.
+    const before = { ...pose };
     for (const t of [1.01, -0.01, NaN]) assert.equal(ghostPose(ghost, t, pose), false, `t ${t}`);
+    assert.deepEqual(pose, before);
   });
 });

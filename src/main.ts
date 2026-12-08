@@ -304,7 +304,7 @@ function applyView(): void {
   }
 }
 
-/** A camera button's name, and the hint with its key: "Perseguição (1)". */
+/** A camera button's name, and the hint with its key: "Chase (1)". */
 function labelView(button: HTMLButtonElement, index: number): void {
   const name = t(views[index].key);
   button.textContent = name;

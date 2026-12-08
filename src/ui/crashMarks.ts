@@ -20,7 +20,11 @@ export class CrashMarks {
   /** Oldest generation first, so the newest marks are drawn on top. */
   private readonly layers: Layer[] = [];
 
-  /** Records the cars of a generation that has just ended, in the order of the cars. */
+  /**
+   * Records the cars of a generation that has just ended, in the order of the cars. Generations
+   * come in increasing order, since the old ones are dropped by their number: when the count
+   * starts over, the marks are cleared first (the page does it in `restart()`).
+   */
   add(generation: number, cars: readonly Car[]): void {
     const points: number[] = [];
     for (const car of cars) {
