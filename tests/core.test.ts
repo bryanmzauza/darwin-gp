@@ -339,4 +339,20 @@ describe('learning algorithms', () => {
     // A training that ran a while starts over exactly as a fresh one does: the random numbers too.
     assert.deepEqual(run(1), run(0));
   });
+
+  it('restartFrom keeps the given driver through a circuit or algorithm change in generation 1', () => {
+    const g = randomGenome(dim, createRng(9));
+    algorithms.forEach((algorithm, i) => {
+      const options = { track: trackById('interlagos'), algorithm: algorithm.id, popSize: 10, seed: 5, cfg };
+      const moved = new Trainer(options);
+      moved.restartFrom([g]);
+      moved.setTrack(trackById('monaco'));
+      assert.deepEqual(bits(moved.episode.cars[0].genome), bits(g), `${algorithm.id}, new circuit`);
+      const swapped = new Trainer(options);
+      swapped.restartFrom([g]);
+      const other = algorithms[(i + 1) % algorithms.length].id;
+      swapped.setAlgorithm(other);
+      assert.deepEqual(bits(swapped.episode.cars[0].genome), bits(g), `${algorithm.id} to ${other}`);
+    });
+  });
 });

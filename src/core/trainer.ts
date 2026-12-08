@@ -55,7 +55,10 @@ export class Trainer {
 
   private rng: Rng;
   private optimizer!: Optimizer;
-  /** Last raced population, best first; handed to the next optimiser on a swap. */
+  /**
+   * Last raced population, best first; handed to the next optimiser on a swap. Before the first
+   * generation ends, the drivers the training started from, if any.
+   */
   private lastRanked: Float32Array[] = [];
 
   constructor(options: TrainerOptions) {
@@ -108,7 +111,8 @@ export class Trainer {
   /**
    * Forgets everything, as reset() does, but starts again from the given drivers, best first: they
    * race in generation 1 and the algorithm builds on them. The random numbers start over from the
-   * seed too, so the same drivers and seed always train the same way.
+   * seed too, so the same drivers and seed always train the same way. Until generation 1 ends they
+   * are also what a circuit or algorithm change hands on, so such a change does not lose them.
    */
   restartFrom(genomes: Float32Array[]): void {
     this.rng = createRng(this.seed);
@@ -116,7 +120,7 @@ export class Trainer {
     this.history = [];
     this.champion = null;
     this.bestLapTime = null;
-    this.lastRanked = [];
+    this.lastRanked = genomes.slice();
     this.createOptimizer(genomes);
     this.startEpisode();
   }
