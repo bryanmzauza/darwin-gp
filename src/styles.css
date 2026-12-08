@@ -84,6 +84,36 @@ body {
   max-width: 64ch;
 }
 
+/*
+ * The link to the explainer shares the title's line, which has width to spare at every size: an
+ * item of its own in the masthead, or a line under the tagline, would cost the masthead height.
+ */
+.title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+/* A button that reads as a link: it opens something on this page, it does not go anywhere. */
+.link {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--purple);
+  font-size: 14px;
+  /* No taller below the baseline than the title, or the line would grow by a fraction of a pixel. */
+  line-height: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.link:hover {
+  background: none;
+  color: var(--ink);
+}
+
 .readout {
   display: flex;
   gap: 26px;
@@ -264,9 +294,33 @@ body {
 }
 
 .brain {
+  position: relative;
   grid-area: brain;
   min-height: 0;
   border-right: 1px solid #1d1f23;
+}
+
+/*
+ * What the input under the pointer measures: paper on the dark panel, placed by main.ts beside the
+ * pointer and kept inside the panel. It lets the pointer through to the canvas under it.
+ */
+.brain-tip {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: min(260px, calc(100% - 8px));
+  padding: 6px 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.brain-tip[hidden] {
+  display: none;
 }
 
 .brain,
@@ -310,6 +364,27 @@ body {
   margin: 10px 0 0;
   color: var(--muted);
   font-size: 14px;
+}
+
+/* First visit: a note at the top of the pit wall, white with a purple edge so it reads apart from the controls. */
+.pitwall .intro {
+  /* The edge comes out of the left padding, so the text lines up with the sections below. */
+  padding-left: 14px;
+  background: #fff;
+  border-left: 4px solid var(--purple);
+}
+
+.intro[hidden] {
+  display: none;
+}
+
+.intro p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.intro button {
+  margin-top: 4px;
 }
 
 button,

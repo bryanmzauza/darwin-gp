@@ -7,7 +7,7 @@ import { defaultConfig } from '../src/core/config';
 import { inputKeys, OUTPUT_KEYS } from '../src/core/simulation';
 import type { Track } from '../src/core/track';
 import { circuits } from '../src/core/tracks';
-import { countryName, en, format, inputLabel, pickLang, pt, trackName } from '../src/ui/i18n';
+import { countryName, en, format, inputHelp, inputLabel, pickLang, pt, trackName } from '../src/ui/i18n';
 import { readItem, writeItem } from '../src/ui/storage';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -110,6 +110,17 @@ describe('interface language', () => {
     assert.equal(pt['input.angle'], 'ângulo c/ pista');
     // Before any language is chosen the page speaks Portuguese.
     assert.equal(inputLabel('lateral'), 'posição lateral');
+  });
+
+  it('explains every input in both languages', () => {
+    for (const key of inputKeys(defaultConfig)) {
+      for (const [lang, dictionary] of Object.entries(dictionaries)) {
+        assert.ok(text(dictionary, `help.${key}`)?.trim(), `${lang}: no help for ${key}`);
+      }
+    }
+    // Before any language is chosen the page speaks Portuguese.
+    assert.equal(inputHelp('speed'), pt['help.speed']);
+    assert.equal(inputHelp('no-such-input'), '');
   });
 
   it('names every circuit and country in both languages', () => {

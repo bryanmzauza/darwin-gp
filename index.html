@@ -15,7 +15,11 @@
       <main class="stage">
         <header class="masthead">
           <div class="title">
-            <h1>Darwin GP</h1>
+            <!-- The link sits on the title's line, where there is width to spare, so the masthead keeps its height. -->
+            <div class="title-line">
+              <h1>Darwin GP</h1>
+              <button type="button" class="link" id="intro-open" aria-controls="intro" data-i18n="intro.open">Como funciona?</button>
+            </div>
             <p data-i18n="header.tagline">Carros de Fórmula 1 aprendendo a pilotar em circuitos reais, por seleção natural. Nenhum gradiente é calculado.</p>
           </div>
           <dl class="readout" aria-live="off">
@@ -49,6 +53,8 @@
           <!-- No data-i18n on the names of the network and the telemetry, nor on the points heading: they name the car in focus, and main.ts writes them. -->
           <section class="brain" id="brain" aria-label="Rede neural do líder: o que cada sensor está dizendo e o que ela decide">
             <canvas id="network"></canvas>
+            <!-- What the input under the pointer measures; main.ts fills and places it. -->
+            <div class="brain-tip" id="brain-tip" role="tooltip" hidden></div>
           </section>
         </div>
 
@@ -62,6 +68,15 @@
       </main>
 
       <aside class="pitwall">
+        <!-- Shown on the first visit, and again from the masthead's link. -->
+        <section class="intro" id="intro" aria-labelledby="intro-heading" tabindex="-1" hidden>
+          <h2 id="intro-heading" data-i18n="intro.heading">Como funciona</h2>
+          <p data-i18n="intro.screen">Na tela, carros de Fórmula 1 com física real, cada um guiado por uma rede neural pequena. Nenhum deles foi programado para pilotar.</p>
+          <p data-i18n="intro.learning">A cada geração, os que vão mais longe e mais rápido passam seus pesos adiante, com pequenas variações. Nenhum gradiente é calculado: é seleção natural.</p>
+          <p data-i18n="intro.try">Experimente trocar o circuito, o algoritmo e a velocidade, ou clique num carro da classificação para segui-lo. O carro fantasma é a melhor volta até agora.</p>
+          <button type="button" id="intro-done" data-i18n="intro.done">Entendi</button>
+        </section>
+
         <section class="circuit">
           <h2 data-i18n="circuit.heading">Circuito</h2>
           <div class="picker">

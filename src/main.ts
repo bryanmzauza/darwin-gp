@@ -1,6 +1,6 @@
 import { defaultConfig } from './core/config';
 import { ghostPose, type GhostPose } from './core/ghost';
-import { isOut, scoreCar, type Car, type Episode } from './core/simulation';
+import { inputKeys, isOut, scoreCar, type Car, type Episode } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
@@ -11,7 +11,7 @@ import { CrashMarks } from './ui/crashMarks';
 import { resolveFocus, type Followed } from './ui/focus';
 import { GhostKeeper } from './ui/ghostKeeper';
 import { Renderer3D, type Camera3D } from './ui/gl/renderer3d';
-import { applyDom, getLang, initLang, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
+import { applyDom, getLang, initLang, inputHelp, inputLabel, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
 import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
 import type { MapExtras } from './ui/mapMarks';
@@ -19,6 +19,7 @@ import { NetworkView } from './ui/networkView';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
 import { Sparkline } from './ui/sparkline';
+import { readItem, writeItem } from './ui/storage';
 import { Telemetry } from './ui/telemetry';
 import { Toasts } from './ui/toasts';
 
@@ -61,7 +62,8 @@ const canvas3d = $<HTMLCanvasElement>('track3d');
 const renderer3d = Renderer3D.create(canvas3d);
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'));
 const telemetry = new Telemetry($<HTMLCanvasElement>('telemetry'), cfg);
-const networkView = new NetworkView($<HTMLCanvasElement>('network'), cfg);
+const networkCanvas = $<HTMLCanvasElement>('network');
+const networkView = new NetworkView(networkCanvas, cfg);
 const historyChart = new HistoryChart($<HTMLCanvasElement>('history'));
 const sparkline = new Sparkline($<HTMLCanvasElement>('sparkline'));
 const toasts = new Toasts($('toasts'));
@@ -524,6 +526,105 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// ---------- First visit: what is on the page ----------
+
+/** Set when the visitor closes the card. Without storage nothing is remembered, and the card comes back on every visit. */
+const INTRO_SEEN = 'darwin-gp:intro-vista';
+const intro = $('intro');
+const introOpen = $<HTMLButtonElement>('intro-open');
+
+intro.hidden = readItem(INTRO_SEEN) === '1';
+$('intro-done').addEventListener('click', () => {
+  // The button that had the focus disappears with the card: the masthead's link, which brings the
+  // card back, takes it over.
+  const hadFocus = intro.contains(document.activeElement);
+  intro.hidden = true;
+  writeItem(INTRO_SEEN, '1');
+  if (hadFocus) introOpen.focus({ preventScroll: true });
+});
+introOpen.addEventListener('click', () => {
+  intro.hidden = false;
+  intro.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  intro.focus({ preventScroll: true });
+});
+
+// ---------- Network tips: what each input measures and how to read it ----------
+
+const brainTip = $('brain-tip');
+const networkInputs = inputKeys(cfg);
+/** The input whose tip is open, and the point it was asked for in canvas pixels; null while closed. */
+let tip: { index: number; x: number; y: number } | null = null;
+
+function hideTip(): void {
+  tip = null;
+  brainTip.hidden = true;
+  networkCanvas.style.cursor = '';
+}
+
+/** Opens the tip of input `index` beside (`x`, `y`), or moves it there; no input (null) closes it. */
+function showTip(index: number | null, x: number, y: number): void {
+  const key = index === null ? undefined : networkInputs[index];
+  if (index === null || !key) {
+    hideTip();
+    return;
+  }
+  if (tip?.index !== index) {
+    const label = document.createElement('strong');
+    label.textContent = inputLabel(key);
+    brainTip.replaceChildren(label, `: ${inputHelp(key)}`);
+    brainTip.hidden = false;
+  }
+  tip = { index, x, y };
+  networkCanvas.style.cursor = 'help';
+  // Below and right of the pointer, but never past the panel's edges: at 390 px a tip that
+  // overflowed the panel would scroll the whole page sideways.
+  const width = networkCanvas.clientWidth;
+  const height = networkCanvas.clientHeight;
+  const left = Math.max(4, Math.min(x + 14, width - brainTip.offsetWidth - 4));
+  const below = y + 16;
+  const top = below + brainTip.offsetHeight <= height - 4 ? below : Math.max(4, y - brainTip.offsetHeight - 10);
+  brainTip.style.left = `${left}px`;
+  brainTip.style.top = `${top}px`;
+}
+
+/** Writes an open tip again, in the page's language now. */
+function refreshTip(): void {
+  if (!tip) return;
+  const { index, x, y } = tip;
+  tip = null;
+  showTip(index, x, y);
+}
+
+/** Where an event happened on the network canvas, in its CSS pixels. */
+function onNetwork(event: MouseEvent): { x: number; y: number } {
+  const box = networkCanvas.getBoundingClientRect();
+  return { x: event.clientX - box.left, y: event.clientY - box.top };
+}
+
+// A mouse or a pen shows the tip of the row it is over. A finger only moves to scroll the page, so
+// touch opens tips with a tap instead (the click below), and its leaving the canvas means nothing.
+networkCanvas.addEventListener('pointermove', (event) => {
+  if (event.pointerType === 'touch') return;
+  const { x, y } = onNetwork(event);
+  showTip(networkView.inputAt(x, y), x, y);
+});
+networkCanvas.addEventListener('pointerleave', (event) => {
+  if (event.pointerType !== 'touch') hideTip();
+});
+// A tap on a row opens its tip, or moves it there from another row; a tap off the rows closes it.
+networkCanvas.addEventListener('click', (event) => {
+  const { x, y } = onNetwork(event);
+  showTip(networkView.inputAt(x, y), x, y);
+});
+// A touch anywhere outside the canvas closes it too.
+document.addEventListener('pointerdown', (event) => {
+  if (tip && event.target !== networkCanvas) hideTip();
+});
+// A new size moves the rows: the tip would point at the wrong one.
+window.addEventListener('resize', () => {
+  if (tip) hideTip();
+});
+
 // ---------- Ghost car: the record lap, driven again by the car that set it ----------
 
 /**
@@ -657,6 +758,7 @@ onLangChange(() => {
   renderLog();
   circuitPanel.refresh();
   networkView.relayout();
+  refreshTip();
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
   // A tower row rewrites its car number only when another car moves into it: forget them all.

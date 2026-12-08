@@ -29,6 +29,17 @@ export const pt = {
   'lang.aria': 'Idioma',
   'lang.pt': 'Português',
   'lang.en': 'Inglês',
+  'intro.open': 'Como funciona?',
+
+  // First visit: what is on the page, in three short paragraphs at the top of the pit wall
+  'intro.heading': 'Como funciona',
+  'intro.screen':
+    'Na tela, carros de Fórmula 1 com física real, cada um guiado por uma rede neural pequena. Nenhum deles foi programado para pilotar.',
+  'intro.learning':
+    'A cada geração, os que vão mais longe e mais rápido passam seus pesos adiante, com pequenas variações. Nenhum gradiente é calculado: é seleção natural.',
+  'intro.try':
+    'Experimente trocar o circuito, o algoritmo e a velocidade, ou clique num carro da classificação para segui-lo. O carro fantasma é a melhor volta até agora.',
+  'intro.done': 'Entendi',
 
   // Track view, network, telemetry (accessible names)
   'view.aria3d': 'Vista 3D do circuito com os carros da geração atual',
@@ -219,6 +230,34 @@ export const pt = {
   'output.steer': 'volante',
   'output.speed': 'vel. alvo',
 
+  // What each input measures and how to read its value, in the network view's tips (by the keys
+  // of `inputKeys`). They follow the input's label and a colon, so they start in lower case.
+  'help.ray:-90': 'distância até a borda da pista a 90° à esquerda, em frações dos 20 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:-45': 'distância até a borda da pista a 45° à esquerda, em frações dos 40 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:-20': 'distância até a borda da pista a 20° à esquerda, em frações dos 80 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:-8': 'distância até a borda da pista a 8° à esquerda, em frações dos 160 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:0': 'distância até a borda da pista bem à frente, em frações dos 300 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:8': 'distância até a borda da pista a 8° à direita, em frações dos 160 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:20': 'distância até a borda da pista a 20° à direita, em frações dos 80 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:45': 'distância até a borda da pista a 45° à direita, em frações dos 40 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.ray:90': 'distância até a borda da pista a 90° à direita, em frações dos 20 m que o raio alcança; 1 = nenhuma borda até lá, 0 = borda colada no carro.',
+  'help.lateral': 'onde o carro está na largura da pista; 0 no meio, −1 na borda esquerda, +1 na borda direita.',
+  'help.angle': 'seno do ângulo entre o carro e a pista; 0 alinhado, positivo com o bico apontando para a direita, negativo para a esquerda, ±1 atravessado a 90°.',
+  'help.speed': 'para a frente, em frações de 50 m/s; 0 parado, 1 = 180 km/h, cerca de 1,8 na máxima de 330 km/h.',
+  'help.drift': 'velocidade de lado do carro; 0 sem escorregar, +1 = 5 m/s escorregando para a direita, −1 para a esquerda, até ±1,5.',
+  'help.yaw': 'quão depressa o carro gira em torno de si; +1 = 1,5 rad/s (86° por segundo) para a direita, −1 para a esquerda, até ±1,5.',
+  'help.accel-long': 'aceleração para a frente medida no carro; positiva acelerando, negativa freando, 1 = 30 m/s² (cerca de 3 g), até ±2.',
+  'help.accel-lat': 'aceleração de lado medida no carro; positiva numa curva à direita, negativa numa curva à esquerda, 1 = 30 m/s² (cerca de 3 g), até ±2.',
+  'help.steer': 'quanto está girado; 0 reto, +1 todo para a direita, −1 todo para a esquerda.',
+  'help.map:50': 'a curva mais fechada nos próximos 50 m, pelo mapa da pista; positiva para a direita, negativa para a esquerda, cerca de ±1 num grampo e perto de 0 numa reta.',
+  'help.map:150': 'a curva mais fechada entre 50 e 150 m adiante, pelo mapa da pista; positiva para a direita, negativa para a esquerda, cerca de ±1 num grampo e perto de 0 numa reta.',
+  'help.map:300': 'a curva mais fechada entre 150 e 300 m adiante, pelo mapa da pista; positiva para a direita, negativa para a esquerda, cerca de ±1 num grampo e perto de 0 numa reta.',
+  'help.grade': 'a inclinação da pista 50 m à frente; positiva subindo, negativa descendo, 1 = rampa de 12,5%, até ±1,5.',
+  'help.bank': 'a inclinação de lado da pista 50 m à frente; positiva com a borda esquerda mais alta (ajuda nas curvas à direita), negativa com a direita mais alta, 1 = 0,2 rad (cerca de 11°), até ±1,5.',
+  'help.grip-front': 'aderência que sobra nos pneus dianteiros, pela temperatura e pelo desgaste; 0 = toda, −1 = 10% a menos, até −3 (30% a menos).',
+  'help.grip-rear': 'aderência que sobra nos pneus traseiros, pela temperatura e pelo desgaste; 0 = toda, −1 = 10% a menos, até −3 (30% a menos).',
+  'help.drs': 'a asa traseira móvel, que só abre nas zonas de DRS das retas; 0 fechada, 1 aberta, com menos arrasto.',
+
   // Telemetry
   'tele.driver': 'PILOTO',
   'tele.lastSeconds': 'últimos {n} s',
@@ -273,6 +312,16 @@ export const en: Record<TextKey, string> = {
   'lang.aria': 'Language',
   'lang.pt': 'Portuguese',
   'lang.en': 'English',
+  'intro.open': 'How does it work?',
+
+  // First visit: what is on the page, in three short paragraphs at the top of the pit wall
+  'intro.heading': 'How it works',
+  'intro.screen': 'On screen, Formula 1 cars with real physics, each one driven by a small neural network. None of them was programmed to drive.',
+  'intro.learning':
+    'Every generation, the ones that go furthest and fastest pass their weights on, with small variations. No gradient is computed: it is natural selection.',
+  'intro.try':
+    'Try another circuit, algorithm or speed, or click a car in the standings to follow it. The ghost car is the fastest lap so far.',
+  'intro.done': 'Got it',
 
   // Track view, network, telemetry (accessible names)
   'view.aria3d': '3D view of the circuit with the cars of the current generation',
@@ -463,6 +512,34 @@ export const en: Record<TextKey, string> = {
   'output.steer': 'steering',
   'output.speed': 'target speed',
 
+  // What each input measures and how to read its value, in the network view's tips (by the keys
+  // of `inputKeys`). They follow the input's label and a colon, so they start in lower case.
+  'help.ray:-90': "distance to the track edge 90° to the left, as a share of the ray's 20 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:-45': "distance to the track edge 45° to the left, as a share of the ray's 40 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:-20': "distance to the track edge 20° to the left, as a share of the ray's 80 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:-8': "distance to the track edge 8° to the left, as a share of the ray's 160 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:0': "distance to the track edge straight ahead, as a share of the ray's 300 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:8': "distance to the track edge 8° to the right, as a share of the ray's 160 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:20': "distance to the track edge 20° to the right, as a share of the ray's 80 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:45': "distance to the track edge 45° to the right, as a share of the ray's 40 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.ray:90': "distance to the track edge 90° to the right, as a share of the ray's 20 m reach; 1 = no edge within reach, 0 = edge right at the car.",
+  'help.lateral': 'where the car sits across the track; 0 in the middle, −1 at the left edge, +1 at the right edge.',
+  'help.angle': 'sine of the angle between the car and the track; 0 lined up, positive with the nose pointing right, negative pointing left, ±1 sideways at 90°.',
+  'help.speed': 'forward, as a share of 50 m/s; 0 standing still, 1 = 180 km/h, about 1.8 at the top speed of 330 km/h.',
+  'help.drift': "the car's sideways speed; 0 with no sliding, +1 = sliding right at 5 m/s, −1 sliding left, capped at ±1.5.",
+  'help.yaw': 'how fast the car turns about itself; +1 = 1.5 rad/s (86° a second) to the right, −1 to the left, capped at ±1.5.',
+  'help.accel-long': 'forward acceleration measured in the car; positive speeding up, negative braking, 1 = 30 m/s² (about 3 g), capped at ±2.',
+  'help.accel-lat': 'sideways acceleration measured in the car; positive in a right-hand bend, negative in a left-hand one, 1 = 30 m/s² (about 3 g), capped at ±2.',
+  'help.steer': 'how far the wheel is turned; 0 straight, +1 full lock to the right, −1 full lock to the left.',
+  'help.map:50': 'the tightest bend in the next 50 m, from the track map; positive turning right, negative turning left, about ±1 for a hairpin and near 0 on a straight.',
+  'help.map:150': 'the tightest bend between 50 and 150 m ahead, from the track map; positive turning right, negative turning left, about ±1 for a hairpin and near 0 on a straight.',
+  'help.map:300': 'the tightest bend between 150 and 300 m ahead, from the track map; positive turning right, negative turning left, about ±1 for a hairpin and near 0 on a straight.',
+  'help.grade': "the track's gradient 50 m ahead; positive uphill, negative downhill, 1 = a 12.5% gradient, capped at ±1.5.",
+  'help.bank': "the track's sideways tilt 50 m ahead; positive with the left edge higher (it helps in right-hand bends), negative with the right edge higher, 1 = 0.2 rad (about 11°), capped at ±1.5.",
+  'help.grip-front': 'grip left in the front tyres, from their temperature and wear; 0 = all of it, −1 = 10% less, down to −3 (30% less).',
+  'help.grip-rear': 'grip left in the rear tyres, from their temperature and wear; 0 = all of it, −1 = 10% less, down to −3 (30% less).',
+  'help.drs': 'the rear wing flap, which opens only in the DRS zones on the straights; 0 closed, 1 open, with less drag.',
+
   // Telemetry
   'tele.driver': 'DRIVER',
   'tele.lastSeconds': 'last {n} s',
@@ -570,6 +647,11 @@ export function applyDom(root: ParentNode): void {
 /** Short name of a network input, by its key from `inputKeys`. */
 export function inputLabel(key: string): string {
   return lookup(`input.${key}`) ?? key;
+}
+
+/** What a network input measures and how to read its value, by its key; empty when there is no text for it. */
+export function inputHelp(key: string): string {
+  return lookup(`help.${key}`) ?? '';
 }
 
 /** Short name of a network output, by its key from `OUTPUT_KEYS`. */
