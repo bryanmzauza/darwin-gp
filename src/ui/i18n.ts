@@ -603,10 +603,16 @@ export function pickLang(query: string | null, stored: string | null, browser: s
   return /^pt(-|$)/i.test(browser) ? 'pt' : 'en';
 }
 
+/**
+ * Whether `object` has `key` of its own. Not `Object.hasOwn`: the browsers without WebGL 2, which
+ * the 2D map is there for, may be too old for it, and these lookups run as the page starts.
+ */
+const hasOwn = (object: object, key: string): boolean => Object.prototype.hasOwnProperty.call(object, key);
+
 /** Fills `{name}` markers from `params`; a marker without a parameter stays as it is. */
 export function format(text: string, params?: Record<string, string | number>): string {
   if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (marker, name: string) => (Object.hasOwn(params, name) ? String(params[name]) : marker));
+  return text.replace(/\{(\w+)\}/g, (marker, name: string) => (hasOwn(params, name) ? String(params[name]) : marker));
 }
 
 /** The text of `key` in the current language. */
@@ -616,7 +622,7 @@ export function t(key: TextKey, params?: Record<string, string | number>): strin
 
 /** A key built at run time (an input, a circuit, a country), or undefined when there is none. */
 function lookup(key: string): string | undefined {
-  return Object.hasOwn(pt, key) ? dictionaries[current][key as TextKey] : undefined;
+  return hasOwn(pt, key) ? dictionaries[current][key as TextKey] : undefined;
 }
 
 /** Reads the language once, when the page starts, and marks the document with it. */
