@@ -1,9 +1,13 @@
 import { defaultConfig } from './core/config';
+import { encodeGenome } from './core/genomeCodec';
 import { ghostPose, type GhostPose } from './core/ghost';
+import { generateName } from './core/names';
+import { createRng } from './core/rng';
 import { inputKeys, isOut, scoreCar, type Car } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
+import { BRAIN_VERSION } from './core/version';
 import { algorithms, type AlgorithmId } from './evolution';
 import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { CircuitPanel } from './ui/circuitPanel';
@@ -16,11 +20,14 @@ import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
 import type { MapExtras } from './ui/mapMarks';
 import { NetworkView } from './ui/networkView';
+import { PilotsPanel } from './ui/pilotsPanel';
+import { MAX_PILOTS, PILOTS_KEY, pilotGenome, PilotStore, type SavedPilot } from './ui/pilotStore';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
 import { Sparkline } from './ui/sparkline';
 import { readItem, writeItem } from './ui/storage';
 import { Telemetry } from './ui/telemetry';
+import { TimeChecks } from './ui/timeChecks';
 import { Toasts } from './ui/toasts';
 import { pickSeed } from './ui/urlSeed';
 
@@ -189,6 +196,8 @@ function onGeneration(record: GenerationRecord): void {
   telemetry.clear();
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
+  // The generation may have crowned a new champion, or the first one.
+  refreshSaveState();
 }
 
 // ---------- Controls ----------
@@ -238,6 +247,8 @@ function changeTrack(track: Track): void {
   milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
   log(learned ? 'log.trackLearned' : 'log.track', { name: () => trackName(track) });
   circuitPanel.show(tracks, track);
+  // A new circuit has no champion yet: nothing to save until a generation ends there.
+  refreshSaveState();
 }
 
 $('new-track').addEventListener('click', () => {
@@ -261,6 +272,7 @@ function restart(): void {
   clearLog();
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
+  refreshSaveState();
 }
 
 population.addEventListener('change', restart);
@@ -783,6 +795,80 @@ function ghostFor(focus: Car): ShownGhost | null {
   return shownGhost;
 }
 
+// ---------- My drivers: the champion saved, its times checked on every circuit ----------
+
+const pilotStore = new PilotStore();
+/** A driver's times are checked a few milliseconds per frame, beside the training, never instead of it. */
+const CHECK_BUDGET_MS = 4;
+const timeChecks = new TimeChecks(cfg, {
+  progress: (id, done, total) => pilotsPanel.progress(id, done, total),
+  // A driver deleted meanwhile, here or in another tab, is not there to update: nothing happens.
+  finished: (id, results) => {
+    pilotStore.update(id, { results });
+    pilotsPanel.render();
+  },
+});
+const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, { save: savePilot, changed: refreshSaveState });
+/** Names are drawn apart from the training's random numbers: saving must not change the training a seed gives. */
+const nameRng = createRng(Math.floor(Math.random() * 2 ** 32));
+
+function savePilot(): void {
+  const champion = trainer.champion;
+  if (!champion) return;
+  const taken = new Set(pilotStore.list().map((pilot) => pilot.name));
+  // The champion may come from before an algorithm switch: its own generation says which one trained it.
+  const record = trainer.history.find((entry) => entry.generation === champion.generation);
+  const pilot: SavedPilot = {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`,
+    name: generateName(nameRng, taken),
+    genome: encodeGenome(champion.genome),
+    brainVersion: BRAIN_VERSION,
+    algorithm: record?.algorithm ?? trainer.algorithm,
+    trackId: trainer.track.id,
+    generation: champion.generation,
+    savedAt: new Date().toISOString(),
+  };
+  const outcome = pilotStore.add(pilot);
+  pilotsPanel.notice(outcome, pilot.name);
+  if (outcome !== 'full') timeChecks.enqueue(pilot.id, champion.genome);
+  pilotsPanel.render();
+  refreshSaveState();
+}
+
+/** The Save button's state, from the champion and the list as they stand now. */
+function refreshSaveState(): void {
+  const champion = trainer.champion;
+  if (!champion) {
+    pilotsPanel.setSaveState('wait');
+    return;
+  }
+  const pilots = pilotStore.list();
+  const genome = encodeGenome(champion.genome);
+  if (pilots.some((pilot) => pilot.genome === genome)) pilotsPanel.setSaveState('done');
+  else pilotsPanel.setSaveState(pilots.length >= MAX_PILOTS ? 'full' : 'ready');
+}
+
+/** Puts in the queue every driver that can race here and has no times yet. */
+function queueUnchecked(): void {
+  for (const pilot of pilotStore.list()) {
+    if (pilot.results) continue;
+    const genome = pilotGenome(pilot, cfg);
+    if (genome) timeChecks.enqueue(pilot.id, genome);
+  }
+}
+
+// Another tab of the page saved, renamed or deleted a driver (a null key: it cleared the storage).
+window.addEventListener('storage', (event) => {
+  if (event.key !== PILOTS_KEY && event.key !== null) return;
+  queueUnchecked();
+  pilotsPanel.render();
+  refreshSaveState();
+});
+
+queueUnchecked();
+pilotsPanel.render();
+refreshSaveState();
+
 // ---------- Main loop ----------
 
 const FRAME_BUDGET_MS = 12;
@@ -821,6 +907,14 @@ function frame(): void {
         if (!isOut(focus)) telemetry.push(focus);
       }
       if (performance.now() - started > FRAME_BUDGET_MS) break;
+    }
+  }
+  // Saved drivers' times, paused or not: pausing stops the training, not the checks.
+  if (timeChecks.pending > 0) {
+    try {
+      timeChecks.run(CHECK_BUDGET_MS, () => performance.now());
+    } catch (error) {
+      report('checks', error);
     }
   }
 
@@ -890,6 +984,7 @@ onLangChange(() => {
   }
   renderLog();
   circuitPanel.refresh();
+  pilotsPanel.render();
   networkView.relayout();
   refreshTip();
   historyChart.draw(trainer.history);

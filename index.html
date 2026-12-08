@@ -127,6 +127,14 @@
           <p class="hint keys-hint" id="keys-hint" data-i18n="controls.keys">Teclado: 1–5 câmera · espaço pausa · F tela cheia · Esc volta ao líder</p>
         </section>
 
+        <!-- The drivers saved in this browser; src/ui/pilotsPanel.ts fills the note and the list. -->
+        <section class="pilots" id="pilots" aria-labelledby="pilots-heading">
+          <h2 id="pilots-heading" data-i18n="pilots.heading">Meus pilotos</h2>
+          <button type="button" id="pilot-save" data-i18n="pilots.save">Salvar piloto</button>
+          <p class="hint" id="pilot-note" role="status"></p>
+          <ol class="pilot-list" id="pilot-list"></ol>
+        </section>
+
         <section id="history-section">
           <h2 data-i18n="history.heading">Evolução por geração</h2>
           <canvas id="history" class="panel-canvas"></canvas>

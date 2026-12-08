@@ -848,6 +848,141 @@ button[aria-pressed='true'] {
   color: var(--muted);
 }
 
+/* My drivers: one row per saved driver, its checked times folded under it. */
+.pilots button[aria-disabled='true'] {
+  border-color: var(--rule);
+  color: var(--muted);
+  cursor: default;
+}
+
+.pilots button[aria-disabled='true']:hover {
+  background: var(--paper);
+}
+
+.pilot-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.pilot-list > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.pilot-list > li:last-child {
+  padding-bottom: 0;
+}
+
+.pilot-list > li.empty {
+  padding: 0;
+  border-top: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Names typed in a hand edit of the storage can be one long word. */
+.pilot-name {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pilot-line {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.pilot-times {
+  color: var(--ink);
+}
+
+.pilot-checked {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.pilot-checked summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pilot-checked summary:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 2px;
+}
+
+/* No wider than the pit wall: under the stage, a circuit and its lap would sit a screen apart. */
+.pilot-checked dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  max-width: 360px;
+  margin: 6px 0 0;
+}
+
+.pilot-checked dd {
+  margin: 0;
+  text-align: right;
+}
+
+.pilot-checked dd.out {
+  color: var(--muted);
+}
+
+.pilot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pilot-actions button,
+.pilot-rename button {
+  padding: 5px 10px;
+  font-size: 14px;
+}
+
+/* Armed for a second click: the colour says this one deletes. */
+.pilot-delete.armed {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.pilot-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.pilot-rename input {
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+}
+
+.pilot-rename input:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.pilot-rename input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.pilot-rename .hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--red);
+}
+
 /*
  * ---------- Laptop widths: the record line must not cost the title a line ----------
  * Beside the pit wall, the numbers do not wrap, so every pixel the record line takes comes out of

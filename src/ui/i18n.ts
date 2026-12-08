@@ -144,6 +144,30 @@ export const pt = {
   'controls.keysNoFullscreen': 'Teclado: 1–5 câmera · espaço pausa · Esc volta ao líder',
   'speed.max': 'Máxima',
 
+  // My drivers: champions saved in this browser, their times checked on every circuit
+  'pilots.heading': 'Meus pilotos',
+  'pilots.save': 'Salvar piloto',
+  'pilots.saveWait': 'Espere a primeira geração terminar',
+  'pilots.saveDone': 'Este campeão já está salvo',
+  'pilots.saved': 'Salvo: {name}.',
+  'pilots.full': 'Limite de {n} pilotos: apague um para salvar outro.',
+  'pilots.noStorage': 'Este navegador não deixa a página guardar dados: os pilotos somem ao fechar a página.',
+  'pilots.empty': 'Nenhum piloto salvo. Salve o melhor do treino para assistir a ele ou treinar a partir dele depois.',
+  'pilots.origin': 'Treinado em {track} · {algo} · geração {n}',
+  'pilots.checking': 'Conferindo os tempos: {n} de {total} circuitos',
+  'pilots.overall': 'Completa {n} de {total} circuitos · {gap} acima da pole em média',
+  'pilots.overallNone': 'Não completa nenhum circuito',
+  'pilots.times': 'Tempos conferidos',
+  'pilots.notFinished': 'não completa',
+  'pilots.oldVersion': 'Feito numa versão antiga do simulador: não roda mais.',
+  'pilots.rename': 'Renomear',
+  'pilots.renameSave': 'Salvar',
+  'pilots.renameCancel': 'Cancelar',
+  'pilots.nameLabel': 'Nome do piloto',
+  'pilots.nameHint': 'De 3 a 24 caracteres: letras, números, espaços ou hífens.',
+  'pilots.delete': 'Apagar',
+  'pilots.deleteConfirm': 'Apagar mesmo?',
+
   // Side panels
   'history.heading': 'Evolução por geração',
   'history.record': 'recorde',
@@ -429,6 +453,30 @@ export const en: Record<TextKey, string> = {
   'controls.keysNoFullscreen': 'Keyboard: 1–5 camera · space pauses · Esc back to the leader',
   'speed.max': 'Max',
 
+  // My drivers: champions saved in this browser, their times checked on every circuit
+  'pilots.heading': 'My drivers',
+  'pilots.save': 'Save driver',
+  'pilots.saveWait': 'Wait for the first generation to end',
+  'pilots.saveDone': 'This champion is saved already',
+  'pilots.saved': 'Saved: {name}.',
+  'pilots.full': 'Limit of {n} drivers: delete one to save another.',
+  'pilots.noStorage': 'This browser does not let the page keep data: the drivers are lost when the page closes.',
+  'pilots.empty': "No saved drivers. Save the training's best to watch it or train from it later.",
+  'pilots.origin': 'Trained on {track} · {algo} · generation {n}',
+  'pilots.checking': 'Checking the times: {n} of {total} circuits',
+  'pilots.overall': 'Finishes {n} of {total} circuits · {gap} above pole on average',
+  'pilots.overallNone': 'Finishes no circuit',
+  'pilots.times': 'Checked times',
+  'pilots.notFinished': 'does not finish',
+  'pilots.oldVersion': 'Made in an old version of the simulator: it no longer runs.',
+  'pilots.rename': 'Rename',
+  'pilots.renameSave': 'Save',
+  'pilots.renameCancel': 'Cancel',
+  'pilots.nameLabel': 'Driver name',
+  'pilots.nameHint': '3 to 24 characters: letters, digits, spaces or hyphens.',
+  'pilots.delete': 'Delete',
+  'pilots.deleteConfirm': 'Really delete?',
+
   // Side panels
   'history.heading': 'Progress by generation',
   'history.record': 'record',
@@ -671,8 +719,11 @@ export function outputLabel(key: string): string {
   return lookup(`output.${key}`) ?? key;
 }
 
-/** A real circuit's name, or "Track #N" for the procedural `seed-N`. */
-export function trackName(track: Track): string {
+/**
+ * A real circuit's name, or "Track #N" for the procedural `seed-N`. Only the id and the name are
+ * read, so a saved driver's circuit is named from its stored id without building the track.
+ */
+export function trackName(track: Pick<Track, 'id' | 'name'>): string {
   const seed = /^seed-(\d+)$/.exec(track.id);
   if (seed) return t('track.seed', { n: seed[1] });
   return lookup(`track.${track.id}`) ?? track.name;
