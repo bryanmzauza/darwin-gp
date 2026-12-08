@@ -1,7 +1,7 @@
 /**
  * "My drivers": the saved drivers, one row each, with their checked times, and the button that
- * saves the training's champion. This file only builds and updates the section; saving and the
- * queue of checks are wired in main.ts, which knows the training.
+ * saves the training's champion. This file only builds and updates the section; saving, watching
+ * and the queue of checks are wired in main.ts, which knows the training.
  *
  * Every text that comes from storage (a driver's name, a circuit id) goes in through textContent:
  * storage is shared with every tab of the page and may hold a hand edit.
@@ -20,6 +20,8 @@ export interface PilotActions {
   save(): void;
   /** The section changed the list itself (a rename, a deletion): the Save button may need another state. */
   changed(): void;
+  /** Puts the driver alone on the circuit on screen, while the training waits. */
+  watch(pilot: SavedPilot): void;
 }
 
 /**
@@ -245,7 +247,15 @@ export class PilotsPanel {
 
   private actionRow(pilot: SavedPilot, runs: boolean): HTMLElement {
     const row = element('div', 'pilot-actions');
-    if (runs) row.append(this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)));
+    if (runs) {
+      row.append(
+        this.button('pilots.watch', `watch:${pilot.id}`, () => {
+          this.disarm();
+          this.actions.watch(pilot);
+        }),
+        this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)),
+      );
+    }
     const remove = this.button('pilots.delete', `delete:${pilot.id}`, () => this.remove(pilot.id));
     remove.classList.add('pilot-delete');
     remove.addEventListener('blur', () => {

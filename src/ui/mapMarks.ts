@@ -8,8 +8,11 @@ export type ToScreen = (x: number, y: number) => readonly [number, number];
 
 /** What the maps show besides the race now running. */
 export interface MapExtras {
-  /** Where cars left the race in the last generations. */
-  crashes: CrashMarks;
+  /**
+   * Where cars left the race in the last generations; null while a saved driver is watched: the
+   * marks are the training's, and that driver races alone.
+   */
+  crashes: CrashMarks | null;
   /** The generation racing now: the marks age from it. */
   generation: number;
   /** Where the ghost car is now; null while there is none to show. */
@@ -31,11 +34,14 @@ export function drawGhostMark(ctx: CanvasRenderingContext2D, ghost: GhostPose, r
 /**
  * The crash marks as red dots, the older the fainter. Drawn in map coordinates through the
  * context's current transform, so `radius` is in map units: each map converts its own pixels.
+ * Without marks (`crashes` null) it draws nothing, on either map.
  */
 export function drawCrashMarks(ctx: CanvasRenderingContext2D, extras: MapExtras, radius: number): void {
+  const { crashes } = extras;
+  if (!crashes) return;
   ctx.save();
   ctx.fillStyle = colors.red;
-  extras.crashes.forEach(extras.generation, (x, y, alpha) => {
+  crashes.forEach(extras.generation, (x, y, alpha) => {
     ctx.globalAlpha = alpha;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);

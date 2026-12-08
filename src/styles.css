@@ -235,6 +235,37 @@ body {
   box-shadow: 0 1px 4px rgba(27, 31, 36, 0.3);
 }
 
+/* A saved driver on screen instead of the training: the badge's purple, and the way back beside the name. */
+.watch-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  max-width: 100%;
+  padding: 5px 6px 5px 10px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-left: 4px solid var(--purple);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(27, 31, 36, 0.3);
+}
+
+.watch-banner[hidden] {
+  display: none;
+}
+
+/* A name typed in a hand edit of the storage can be one long word. */
+.watch-banner span {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.watch-banner button {
+  padding: 3px 8px;
+  font-size: 14px;
+}
+
 /* Training milestones, under the badge: dark like the timing screen, with the record's purple. */
 .toasts {
   display: flex;
@@ -745,6 +776,20 @@ button[aria-pressed='true'] {
 
 .tower-row:focus-visible {
   outline-offset: -3px;
+}
+
+/*
+ * A watched driver's row carries its name, not a number: the name takes the room a number leaves.
+ * A click there follows nothing, so the row does not light up under the pointer either.
+ */
+.tower.watched .tower-row {
+  grid-template-columns: 18px 9px minmax(0, 1fr) auto auto;
+  background: transparent;
+  cursor: default;
+}
+
+.tower.watched .car {
+  overflow-wrap: anywhere;
 }
 
 /* The followed car: a purple bar and tint, beside the leader's purple number. */

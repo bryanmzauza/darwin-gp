@@ -55,12 +55,18 @@ export const pt = {
   'dash.aria': 'Telemetria do líder: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
   'brain.ariaFollowed': 'Rede neural do nº {n}: o que cada sensor está dizendo e o que ela decide',
   'dash.ariaFollowed': 'Telemetria do nº {n}: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
+  'brain.ariaWatched': 'Rede neural de {name}: o que cada sensor está dizendo e o que ela decide',
+  'dash.ariaWatched': 'Telemetria de {name}: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
   // On a phone the network starts folded away behind a button
   'brain.show': 'Mostrar a rede neural',
   'brain.hide': 'Esconder a rede neural',
 
   // Following a car picked in the timing tower
   'follow.badge': 'Seguindo o nº {n} · Voltar ao líder (Esc)',
+
+  // Watching a saved driver, alone on the circuit, while the training waits
+  'watch.banner': 'Assistindo: {name}',
+  'watch.back': 'Voltar ao treino (Esc)',
 
   // Circuit chooser and card
   'circuit.heading': 'Circuito',
@@ -167,6 +173,7 @@ export const pt = {
   'pilots.nameHint': 'De 3 a 24 caracteres: letras, números, espaços ou hífens.',
   'pilots.delete': 'Apagar',
   'pilots.deleteConfirm': 'Apagar mesmo?',
+  'pilots.watch': 'Assistir',
 
   // Side panels
   'history.heading': 'Evolução por geração',
@@ -187,6 +194,7 @@ export const pt = {
   'status.timeout': 'sem tempo',
   'score.heading': 'Pontos do líder',
   'score.headingFollowed': 'Pontos do nº {n}',
+  'score.headingWatched': 'Pontos de {name}',
   'score.progress': 'Distância percorrida',
   'score.pace': 'Ritmo nas voltas completas',
   'score.penalty': 'Saída, rodada ou parada',
@@ -216,6 +224,7 @@ export const pt = {
   // Network view
   'net.title': 'REDE DO LÍDER',
   'net.titleFollowed': 'REDE DO CARRO SEGUIDO',
+  'net.titleWatched': 'REDE DO PILOTO SALVO',
   'net.car': 'carro nº {n}',
   'net.group.vision': 'VISÃO',
   'net.group.position': 'POSIÇÃO',
@@ -364,12 +373,18 @@ export const en: Record<TextKey, string> = {
   'dash.aria': "The leader's telemetry: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation",
   'brain.ariaFollowed': 'The neural network of no. {n}: what each sensor is saying and what it decides',
   'dash.ariaFollowed': 'The telemetry of no. {n}: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation',
+  'brain.ariaWatched': "{name}'s neural network: what each sensor is saying and what it decides",
+  'dash.ariaWatched': "{name}'s telemetry: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation",
   // On a phone the network starts folded away behind a button
   'brain.show': 'Show the neural network',
   'brain.hide': 'Hide the neural network',
 
   // Following a car picked in the timing tower
   'follow.badge': 'Following no. {n} · Back to the leader (Esc)',
+
+  // Watching a saved driver, alone on the circuit, while the training waits
+  'watch.banner': 'Watching: {name}',
+  'watch.back': 'Back to training (Esc)',
 
   // Circuit chooser and card
   'circuit.heading': 'Circuit',
@@ -476,6 +491,7 @@ export const en: Record<TextKey, string> = {
   'pilots.nameHint': '3 to 24 characters: letters, digits, spaces or hyphens.',
   'pilots.delete': 'Delete',
   'pilots.deleteConfirm': 'Really delete?',
+  'pilots.watch': 'Watch',
 
   // Side panels
   'history.heading': 'Progress by generation',
@@ -496,6 +512,7 @@ export const en: Record<TextKey, string> = {
   'status.timeout': 'out of time',
   'score.heading': "Leader's points",
   'score.headingFollowed': 'Points of no. {n}',
+  'score.headingWatched': "{name}'s points",
   'score.progress': 'Distance covered',
   'score.pace': 'Pace on full laps',
   'score.penalty': 'Off track, spin or stop',
@@ -525,6 +542,7 @@ export const en: Record<TextKey, string> = {
   // Network view
   'net.title': "LEADER'S NETWORK",
   'net.titleFollowed': "FOLLOWED CAR'S NETWORK",
+  'net.titleWatched': "SAVED DRIVER'S NETWORK",
   'net.car': 'car no. {n}',
   'net.group.vision': 'VISION',
   'net.group.position': 'POSITION',

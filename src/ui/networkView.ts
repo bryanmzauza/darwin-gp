@@ -2,7 +2,7 @@ import type { SimConfig } from '../core/config';
 import { weightHiddenOutput, weightInputHidden, type NetShape } from '../core/network';
 import { inputKeys, OUTPUT_KEYS, type Car } from '../core/simulation';
 import { alphaRamp, colors, FONT, liveryColors, pick, prepare, steerText } from './canvas';
-import { inputLabel, outputLabel, t } from './i18n';
+import { inputLabel, outputLabel, t, type TextKey } from './i18n';
 import { inputAtY, inputGroups, inputRows, type InputGroup, type InputRows } from './networkLayout';
 
 /** Diverging pair, tuned for the asphalt background: blue pushes up, orange pushes down. */
@@ -104,8 +104,11 @@ export class NetworkView {
     this.bucket = new Int8Array(shape.inputs * shape.hidden + shape.hidden * shape.outputs);
   }
 
-  /** `followed`: the car was picked in the timing tower, so the heading must not call it the leader. */
-  draw(car: Car, shape: NetShape, followed: boolean): void {
+  /**
+   * `title` names whose brain it is: the leader's, a car picked in the timing tower, or a saved
+   * driver being watched.
+   */
+  draw(car: Car, shape: NetShape, title: TextKey): void {
     const { ctx, width, height } = prepare(this.canvas);
     const s = this.shape;
     if (width !== this.width || height !== this.height || !s || s.inputs !== shape.inputs || s.hidden !== shape.hidden || s.outputs !== shape.outputs) {
@@ -120,7 +123,7 @@ export class NetworkView {
     ctx.textAlign = 'left';
     ctx.font = `600 11px ${FONT}`;
     ctx.fillStyle = colors.dim;
-    ctx.fillText(t(followed ? 'net.titleFollowed' : 'net.title'), pad, 22);
+    ctx.fillText(t(title), pad, 22);
     const name = t('net.car', { n: car.id + 1 });
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'right';

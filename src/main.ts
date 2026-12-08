@@ -3,7 +3,7 @@ import { encodeGenome } from './core/genomeCodec';
 import { ghostPose, type GhostPose } from './core/ghost';
 import { generateName } from './core/names';
 import { createRng } from './core/rng';
-import { inputKeys, isOut, scoreCar, type Car } from './core/simulation';
+import { inputKeys, isOut, scoreCar, type Car, type Episode } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
@@ -30,6 +30,7 @@ import { Telemetry } from './ui/telemetry';
 import { TimeChecks } from './ui/timeChecks';
 import { Toasts } from './ui/toasts';
 import { pickSeed } from './ui/urlSeed';
+import { WATCH_MAX_STEPS, WatchRun } from './ui/watchMode';
 
 const cfg = defaultConfig;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -220,6 +221,8 @@ for (const algorithm of algorithms) {
   button.dataset.id = algorithm.id;
   button.addEventListener('click', () => {
     if (algorithm.id === trainer.algorithm) return;
+    // Another algorithm changes the training: the training comes back on screen.
+    stopWatching();
     trainer.setAlgorithm(algorithm.id);
     telemetry.clear();
     log('log.algorithm', { name: () => t(`algo.${algorithm.id}`) });
@@ -238,6 +241,8 @@ const circuitPanel = new CircuitPanel(
 
 function changeTrack(track: Track): void {
   trainer.setTrack(track);
+  // A watched driver goes along, from the line: it always races on the circuit on screen.
+  watching?.setTrack(track);
   renderer.setTrack(track);
   if (!glLost) renderer3d?.setTrack(track);
   telemetry.clear();
@@ -263,6 +268,8 @@ const population = $<HTMLSelectElement>('population');
 population.value = String(trainer.popSize);
 
 function restart(): void {
+  // Starting over changes the training: the training comes back on screen.
+  stopWatching();
   trainer.reset(Number(population.value));
   telemetry.clear();
   // The generations count from 1 again, so old marks would come back with the wrong age. The lap
@@ -362,10 +369,14 @@ canvas3d.addEventListener('webglcontextlost', () => {
   log('log.glLost');
 });
 
-// ---------- The car in focus: the leader, or a car picked in the timing tower ----------
+// ---------- The car in focus: the leader, a car picked in the timing tower, or a saved driver ----------
 
 /** The car picked in the timing tower; it is dropped when its generation ends. */
 let followed: Followed | null = null;
+/** The saved driver racing alone on screen in the training's place; the training waits meanwhile. */
+let watching: WatchRun | null = null;
+const watchBanner = $('watch-banner');
+const watchLabel = $('watch-label');
 const followBadge = $<HTMLButtonElement>('follow-badge');
 const scoreHeading = $<HTMLHeadingElement>('score-heading');
 const brainPanel = $('brain');
@@ -391,29 +402,76 @@ function followedId(): number {
   return followed && followed.episode === trainer.episode ? followed.carId : -1;
 }
 
+/** The race on screen: the watched driver's, or the training's. */
+function shownEpisode(): Episode {
+  return watching?.episode ?? trainer.episode;
+}
+
 /**
  * The car the view and the panels show. A new generation, circuit, algorithm or population
  * starts a new episode, and a followed car does not outlive its own: back to the leader then.
  */
 function focusCar(): Car {
+  // A watched driver races alone, as car 0 of its own race.
+  if (watching) return watching.episode.cars[0];
   if (followed && followed.episode !== trainer.episode) follow(null);
   return resolveFocus(trainer.episode, followed);
 }
 
 /**
- * The texts that name the car in focus: the badge, the points heading, and the accessible names
- * of the network and the telemetry. They carry the car's number, so `applyDom` cannot fill them.
+ * The texts that name the car in focus: the banner of a watched driver, the follow badge, the
+ * points heading, and the accessible names of the network and the telemetry. They carry the car's
+ * number or the driver's name, so `applyDom` cannot fill them.
  */
 function showFocus(): void {
   const n = followed ? followed.carId + 1 : 0;
-  followBadge.hidden = !followed;
-  followBadge.textContent = followed ? t('follow.badge', { n }) : '';
-  scoreHeading.textContent = t(followed ? 'score.headingFollowed' : 'score.heading', { n });
-  brainPanel.setAttribute('aria-label', t(followed ? 'brain.ariaFollowed' : 'brain.aria', { n }));
-  dashPanel.setAttribute('aria-label', t(followed ? 'dash.ariaFollowed' : 'dash.aria', { n }));
+  // From storage, so it only ever goes in as text.
+  const name = watching?.label ?? '';
+  watchBanner.hidden = !watching;
+  watchLabel.textContent = watching ? t('watch.banner', { name }) : '';
+  // Nothing is followed while a driver is watched: the badge stays hidden.
+  const badge = followed !== null && !watching;
+  followBadge.hidden = !badge;
+  followBadge.textContent = badge ? t('follow.badge', { n }) : '';
+  const [score, brain, dash]: TextKey[] = watching
+    ? ['score.headingWatched', 'brain.ariaWatched', 'dash.ariaWatched']
+    : followed
+      ? ['score.headingFollowed', 'brain.ariaFollowed', 'dash.ariaFollowed']
+      : ['score.heading', 'brain.aria', 'dash.aria'];
+  scoreHeading.textContent = t(score, { n, name });
+  brainPanel.setAttribute('aria-label', t(brain, { n, name }));
+  dashPanel.setAttribute('aria-label', t(dash, { n, name }));
+}
+
+/** Puts a saved driver alone on the circuit on screen, from the line; the training waits where it is. */
+function startWatching(pilot: SavedPilot): void {
+  const genome = pilotGenome(pilot, cfg);
+  if (!genome) return;
+  follow(null);
+  watching = new WatchRun(genome, pilot.name, trainer.track, cfg);
+  // The traces on screen were another car's, and the camera cuts to this one.
+  telemetry.clear();
+  renderer3d?.resetCamera();
+  showFocus();
+  // Below 1200 px the list of drivers lies far under the view: the view comes into sight.
+  if (narrow.matches) scrollToSight(trackWrap, 'nearest');
+  resetTower();
+  refreshReadouts();
+}
+
+/** Back to the training, where it was left. */
+function stopWatching(): void {
+  if (!watching) return;
+  watching = null;
+  telemetry.clear();
+  renderer3d?.resetCamera();
+  showFocus();
+  resetTower();
+  refreshReadouts();
 }
 
 followBadge.addEventListener('click', () => follow(null));
+$('watch-back').addEventListener('click', stopWatching);
 showFocus();
 
 // ---------- Read-outs ----------
@@ -448,6 +506,8 @@ const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
   tower.append(item);
   const entry = { item, button, livery: cells[1], car: cells[2], state: cells[3], gap: cells[4], id: -1 };
   button.addEventListener('click', () => {
+    // A watched driver races alone: there is no other car to follow.
+    if (watching) return;
     if (entry.id === followedId()) {
       follow(null);
       return;
@@ -459,6 +519,15 @@ const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
   });
   return entry;
 });
+
+/**
+ * Every row writes its car again on the next read-out: a watched driver and the training's first
+ * car are both car 0, and the row of one would keep the other's name or number.
+ */
+function resetTower(): void {
+  tower.classList.toggle('watched', watching !== null);
+  for (const row of towerCells) row.id = -1;
+}
 
 const scoreTerms: TextKey[] = ['score.progress', 'score.pace', 'score.penalty', 'score.total'];
 const scoreCells = scoreTerms.map((key, i) => {
@@ -478,13 +547,16 @@ applyDom(scoreBox);
 function refreshReadouts(): void {
   const focus = focusCar();
   const picked = followedId();
-  const { episode } = trainer;
+  // The header and the circuit card stay the training's while a driver is watched; the tower and
+  // the points show the race on screen.
+  const training = trainer.episode;
+  const episode = shownEpisode();
   const leader = episode.leader();
 
   statGeneration.textContent = String(trainer.generation);
-  statRunning.textContent = t('stat.runningValue', { n: episode.running, total: episode.cars.length });
+  statRunning.textContent = t('stat.runningValue', { n: training.running, total: training.cars.length });
   let lap = trainer.bestLapTime ?? Infinity;
-  for (const car of episode.cars) lap = Math.min(lap, car.bestLap);
+  for (const car of training.cars) lap = Math.min(lap, car.bestLap);
   statLap.textContent = lap < Infinity ? formatLap(lap) : t('stat.noLap');
   // Rounded, not toFixed: a record a hair below zero would read "-0 pts".
   statRecord.textContent = `${Math.round(trainer.champion?.fitness ?? 0)} pts`;
@@ -506,22 +578,23 @@ function refreshReadouts(): void {
       row.id = car.id;
       const livery = liveryColors(car.id);
       row.livery.style.background = `linear-gradient(${livery.primary} 62%, ${livery.secondary} 62%)`;
-      row.car.textContent = t('tower.car', { n: car.id + 1 });
+      // A saved driver goes by its name, the training's cars by their number.
+      row.car.textContent = watching ? watching.label : t('tower.car', { n: car.id + 1 });
     }
     row.state.textContent = t(`status.${car.status}`);
-    if (i === 0) row.gap.textContent = t('tower.laps', { n: decimal(distance / trainer.track.length, 2) });
+    if (i === 0) row.gap.textContent = t('tower.laps', { n: decimal(distance / episode.track.length, 2) });
     else if (out(car)) row.gap.textContent = t('tower.outAt', { n: distance.toFixed(0) });
     else row.gap.textContent = `−${Math.max(0, ranked[0].progress - car.progress).toFixed(0)} m`;
   });
 
-  const score = scoreCar(focus, trainer.track, cfg);
+  const score = scoreCar(focus, episode.track, cfg);
   scoreCells[0].textContent = `+${decimal(score.progress, 1)}`;
   scoreCells[1].textContent = `+${decimal(score.pace, 1)}`;
   scoreCells[2].textContent = score.penalty > 0 ? `−${score.penalty.toFixed(0)}` : '0';
   scoreCells[3].textContent = `${decimal(score.total, 1)} pts`;
 }
 
-// ---------- Keyboard: 1-5 cameras, space pauses, F full screen, Esc back to the leader ----------
+// ---------- Keyboard: 1-5 cameras, space pauses, F full screen, Esc back to the leader or the training ----------
 
 const trackWrap = document.querySelector<HTMLElement>('.track-wrap')!;
 
@@ -612,7 +685,9 @@ document.addEventListener('keydown', (event) => {
       toggleFullscreen();
       break;
     case 'unfollow':
-      follow(null);
+      // From a watched driver back to the training; from a followed car back to the leader.
+      if (watching) stopWatching();
+      else follow(null);
       break;
   }
 });
@@ -788,6 +863,8 @@ const shownGhost: ShownGhost = { pose: ghostAt, carId: 0 };
  * longer than the record (the clock is not clamped: the ghost waits at the line, unseen).
  */
 function ghostFor(focus: Car): ShownGhost | null {
+  // The record lap is the training's: a watched driver races alone.
+  if (watching) return null;
   const ghost = ghostKeeper.current(trainer.track.id);
   if (!ghost || focus.status !== 'running') return null;
   if (!ghostPose(ghost.lap, focus.time - focus.lapStart, ghostAt)) return null;
@@ -808,7 +885,7 @@ const timeChecks = new TimeChecks(cfg, {
     pilotsPanel.render();
   },
 });
-const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, { save: savePilot, changed: refreshSaveState });
+const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, { save: savePilot, changed: refreshSaveState, watch: startWatching });
 /** Names are drawn apart from the training's random numbers: saving must not change the training a seed gives. */
 const nameRng = createRng(Math.floor(Math.random() * 2 ** 32));
 
@@ -883,11 +960,37 @@ function report(panel: string, error: unknown): void {
   console.error(`Darwin GP: the ${panel} panel failed; it is skipped on every frame where it fails (reported once).`, error);
 }
 
+/**
+ * The watched driver's steps for this frame, one at a time so that the telemetry records each: as
+ * many as the speed asks, never more than WATCH_MAX_STEPS. Returns how many it drove.
+ */
+function stepWatched(run: WatchRun): number {
+  const now = performance.now();
+  const limit = Math.min(stepsPerFrame || WATCH_MAX_STEPS, WATCH_MAX_STEPS);
+  let driven = 0;
+  for (let i = 0; i < limit; i++) {
+    const before = run.episode;
+    const steps = run.advance(1, now);
+    // A new race starts from the line: the traces of the last one end with it.
+    if (run.episode !== before) telemetry.clear();
+    // A finished race waits on screen for its restart: nothing more to drive this frame.
+    if (steps === 0) break;
+    driven += steps;
+    const car = run.episode.cars[0];
+    // As in the training, a car out of the race is not recorded: it stands still.
+    if (!isOut(car)) telemetry.push(car);
+  }
+  return driven;
+}
+
 function frame(): void {
   // Re-armed first, so a failure further down costs one frame of one panel, never the training.
   requestAnimationFrame(frame);
   let simulated = 0;
-  if (!paused) {
+  // A watched driver races in the training's place: the training waits where it is.
+  if (!paused && watching) {
+    simulated = stepWatched(watching);
+  } else if (!paused) {
     const started = performance.now();
     let remaining = stepsPerFrame === 0 ? Infinity : stepsPerFrame;
     while (remaining-- > 0) {
@@ -919,6 +1022,7 @@ function frame(): void {
   }
 
   const focus = focusCar();
+  const shown = shownEpisode();
   // A new record is driven again here, off the simulation loop: at most once every two seconds,
   // and only when one is waiting. A failure there costs the ghost, never the rest of the frame.
   let ghost: ShownGhost | null = null;
@@ -928,25 +1032,26 @@ function frame(): void {
   } catch (error) {
     report('ghost', error);
   }
-  const extras: MapExtras = { crashes: crashMarks, generation: trainer.generation, ghost: ghost?.pose ?? null };
+  // The crash marks are the training's, like the ghost: none beside a watched driver.
+  const extras: MapExtras = { crashes: watching ? null : crashMarks, generation: trainer.generation, ghost: ghost?.pose ?? null };
   try {
     if (view === 'map') {
-      renderer.draw(trainer.episode, cfg, simulated, focus, extras);
+      renderer.draw(shown, cfg, simulated, focus, extras);
     } else {
-      renderer3d?.draw(trainer.episode, cfg, simulated, view, focus, ghost);
-      if (view !== 'aerial') minimap.draw(trainer.track, trainer.episode, focus, extras);
+      renderer3d?.draw(shown, cfg, simulated, view, focus, ghost);
+      if (view !== 'aerial') minimap.draw(shown.track, shown, focus, extras);
     }
   } catch (error) {
     report('view', error);
   }
   try {
-    telemetry.draw(trainer.track, focus);
+    telemetry.draw(shown.track, focus);
   } catch (error) {
     report('telemetry', error);
   }
   if (!networkFolded) {
     try {
-      networkView.draw(focus, trainer.episode.shape, followed !== null);
+      networkView.draw(focus, shown.shape, watching ? 'net.titleWatched' : followed ? 'net.titleFollowed' : 'net.title');
     } catch (error) {
       report('network', error);
     }
