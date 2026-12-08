@@ -22,6 +22,8 @@ export interface PilotActions {
   changed(): void;
   /** Puts the driver alone on the circuit on screen, while the training waits. */
   watch(pilot: SavedPilot): void;
+  /** Starts the training over from the driver: the drivers saved from then on descend from it. */
+  trainFrom(pilot: SavedPilot): void;
 }
 
 /**
@@ -155,9 +157,10 @@ export class PilotsPanel {
     this.showNote();
     this.showSaveState();
 
-    const ids = new Set(pilots.map((pilot) => pilot.id));
-    if (this.editing && !ids.has(this.editing.id)) this.editing = null;
-    if (this.armed && !ids.has(this.armed.id)) this.disarm();
+    // Every driver's name now, by id: an ancestor still in the list goes by its current name.
+    const names = new Map(pilots.map((pilot) => [pilot.id, pilot.name]));
+    if (this.editing && !names.has(this.editing.id)) this.editing = null;
+    if (this.armed && !names.has(this.armed.id)) this.disarm();
     for (const pilot of pilots) if (pilot.results) this.checked.delete(pilot.id);
 
     const active = document.activeElement;
@@ -174,7 +177,7 @@ export class PilotsPanel {
     this.rendering = true;
     try {
       this.list.replaceChildren(
-        ...(pilots.length > 0 ? pilots.map((pilot) => this.row(pilot, unfolded.has(pilot.id))) : [element('li', 'empty', t('pilots.empty'))]),
+        ...(pilots.length > 0 ? pilots.map((pilot) => this.row(pilot, unfolded.has(pilot.id), names)) : [element('li', 'empty', t('pilots.empty'))]),
       );
     } finally {
       this.rendering = false;
@@ -194,7 +197,7 @@ export class PilotsPanel {
     }
   }
 
-  private row(pilot: SavedPilot, unfolded: boolean): HTMLLIElement {
+  private row(pilot: SavedPilot, unfolded: boolean, names: ReadonlyMap<string, string>): HTMLLIElement {
     const item = element('li', 'pilot');
     // A driver of another simulator, or one whose weights do not read, cannot race: name and Delete only.
     if (!pilotGenome(pilot, this.cfg)) {
@@ -206,7 +209,13 @@ export class PilotsPanel {
     item.append(editing ? this.renameForm(pilot.id, editing) : element('strong', 'pilot-name', pilot.name));
     const origin = t('pilots.origin', { track: circuitName(pilot.trackId), algo: t(`algo.${pilot.algorithm}`), n: pilot.generation });
     const times = element('p', 'pilot-line pilot-times', this.timesText(pilot));
-    item.append(element('p', 'pilot-line', origin), times);
+    item.append(element('p', 'pilot-line', origin));
+    if (pilot.ancestor) {
+      // Once deleted, it goes by the stored name: its last one, as a rename carries into its descendants.
+      const name = names.get(pilot.ancestor.id) ?? pilot.ancestor.name;
+      item.append(element('p', 'pilot-line', t('pilots.ancestor', { name })));
+    }
+    item.append(times);
     if (pilot.results) item.append(this.timesTable(pilot.id, pilot.results, unfolded));
     else this.timeLines.set(pilot.id, times);
     if (!editing) item.append(this.actionRow(pilot, true));
@@ -252,6 +261,10 @@ export class PilotsPanel {
         this.button('pilots.watch', `watch:${pilot.id}`, () => {
           this.disarm();
           this.actions.watch(pilot);
+        }),
+        this.button('pilots.trainFrom', `trainFrom:${pilot.id}`, () => {
+          this.disarm();
+          this.actions.trainFrom(pilot);
         }),
         this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)),
       );

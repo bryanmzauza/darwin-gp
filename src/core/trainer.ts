@@ -102,13 +102,22 @@ export class Trainer {
   /** Forgets everything and starts again from random drivers. */
   reset(popSize = this.popSize): void {
     this.popSize = popSize;
+    this.restartFrom([]);
+  }
+
+  /**
+   * Forgets everything, as reset() does, but starts again from the given drivers, best first: they
+   * race in generation 1 and the algorithm builds on them. The random numbers start over from the
+   * seed too, so the same drivers and seed always train the same way.
+   */
+  restartFrom(genomes: Float32Array[]): void {
     this.rng = createRng(this.seed);
     this.generation = 1;
     this.history = [];
     this.champion = null;
     this.bestLapTime = null;
     this.lastRanked = [];
-    this.createOptimizer([]);
+    this.createOptimizer(genomes);
     this.startEpisode();
   }
 

@@ -307,4 +307,36 @@ describe('learning algorithms', () => {
     };
     assert.deepEqual(run(), run());
   });
+
+  /** The bits of every weight: 0 against -0 shows, where comparing numbers would not. */
+  const bits = (genome: Float32Array) => new Uint32Array(genome.buffer, genome.byteOffset, genome.length);
+
+  it('restartFrom puts the given driver first in a fresh count, for every algorithm', () => {
+    const g = randomGenome(dim, createRng(9));
+    for (const algorithm of algorithms) {
+      const trainer = new Trainer({ track: trackById('interlagos'), algorithm: algorithm.id, popSize: 10, seed: 5, cfg });
+      trainer.runGeneration();
+      trainer.restartFrom([g]);
+      assert.equal(trainer.generation, 1, algorithm.id);
+      assert.equal(trainer.history.length, 0, algorithm.id);
+      assert.equal(trainer.champion, null, algorithm.id);
+      assert.equal(trainer.bestLapTime, null, algorithm.id);
+      assert.equal(trainer.episode.cars.length, 10, algorithm.id);
+      assert.deepEqual(bits(trainer.episode.cars[0].genome), bits(g), algorithm.id);
+    }
+  });
+
+  it('restartFrom trains the same way twice from the same driver and seed', () => {
+    const g = randomGenome(dim, createRng(9));
+    const run = (before: number) => {
+      const trainer = new Trainer({ track: trackById('interlagos'), algorithm: 'genetic', popSize: 10, seed: 5, cfg });
+      for (let i = 0; i < before; i++) trainer.runGeneration();
+      trainer.restartFrom([g]);
+      trainer.runGeneration();
+      trainer.runGeneration();
+      return trainer.history;
+    };
+    // A training that ran a while starts over exactly as a fresh one does: the random numbers too.
+    assert.deepEqual(run(1), run(0));
+  });
 });

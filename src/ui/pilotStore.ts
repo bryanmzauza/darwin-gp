@@ -81,7 +81,11 @@ export class PilotStore {
     const pilots = this.read();
     const pilot = pilots.find((candidate) => candidate.id === id);
     if (!pilot) return false;
-    if (change.name !== undefined) pilot.name = change.name;
+    if (change.name !== undefined) {
+      pilot.name = change.name;
+      // Its descendants name it by its last name once it is deleted, not by the one it had when they were saved.
+      for (const other of pilots) if (other.ancestor?.id === id) other.ancestor.name = change.name;
+    }
     if (change.results !== undefined) pilot.results = change.results;
     this.write(pilots);
     return true;

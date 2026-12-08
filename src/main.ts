@@ -268,10 +268,14 @@ const population = $<HTMLSelectElement>('population');
 // Some browsers restore a form control's value on reload; the trainer is what decides.
 population.value = String(trainer.popSize);
 
-function restart(): void {
-  // Starting over changes the training: the training comes back on screen.
-  stopWatching();
-  trainer.reset(Number(population.value));
+/**
+ * The saved driver this training started from, written into every driver saved from it. Only a
+ * start from zero clears it: another circuit or algorithm goes on from the same driver.
+ */
+let lineage: { id: string; name: string } | null = null;
+
+/** Clears what the last training left on screen, once the training has started over. */
+function clearTraining(): void {
   telemetry.clear();
   // The generations count from 1 again, so old marks would come back with the wrong age. The lap
   // record starts over too, and the ghost goes with it.
@@ -281,6 +285,26 @@ function restart(): void {
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
   refreshSaveState();
+}
+
+function restart(): void {
+  // Starting over changes the training: the training comes back on screen.
+  stopWatching();
+  trainer.reset(Number(population.value));
+  lineage = null;
+  clearTraining();
+}
+
+/** Starts the training over from a saved driver: it races in generation 1, and the algorithm builds on it. */
+function trainFrom(pilot: SavedPilot): void {
+  const genome = pilotGenome(pilot, cfg);
+  if (!genome) return;
+  stopWatching();
+  trainer.restartFrom([genome]);
+  clearTraining();
+  // After the log is cleared: this is the new training's first entry.
+  log('log.trainFrom', { name: pilot.name });
+  lineage = { id: pilot.id, name: pilot.name };
 }
 
 population.addEventListener('change', restart);
@@ -886,14 +910,20 @@ const timeChecks = new TimeChecks(cfg, {
     pilotsPanel.render();
   },
 });
-const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, { save: savePilot, changed: refreshSaveState, watch: startWatching });
+const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, {
+  save: savePilot,
+  changed: refreshSaveState,
+  watch: startWatching,
+  trainFrom,
+});
 /** Names are drawn apart from the training's random numbers: saving must not change the training a seed gives. */
 const nameRng = createRng(Math.floor(Math.random() * 2 ** 32));
 
 function savePilot(): void {
   const champion = trainer.champion;
   if (!champion) return;
-  const taken = new Set(pilotStore.list().map((pilot) => pilot.name));
+  const saved = pilotStore.list();
+  const taken = new Set(saved.map((pilot) => pilot.name));
   // The champion may come from before an algorithm switch: its own generation says which one trained it.
   const record = trainer.history.find((entry) => entry.generation === champion.generation);
   const pilot: SavedPilot = {
@@ -906,6 +936,9 @@ function savePilot(): void {
     generation: champion.generation,
     savedAt: new Date().toISOString(),
   };
+  const ancestor = lineage;
+  // By the name it has now, if it was renamed since the training started from it.
+  if (ancestor) pilot.ancestor = { id: ancestor.id, name: saved.find((other) => other.id === ancestor.id)?.name ?? ancestor.name };
   const outcome = pilotStore.add(pilot);
   pilotsPanel.notice(outcome, pilot.name);
   if (outcome !== 'full') timeChecks.enqueue(pilot.id, champion.genome);

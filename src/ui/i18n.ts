@@ -174,6 +174,8 @@ export const pt = {
   'pilots.delete': 'Apagar',
   'pilots.deleteConfirm': 'Apagar mesmo?',
   'pilots.watch': 'Assistir',
+  'pilots.trainFrom': 'Treinar a partir deste',
+  'pilots.ancestor': 'Descende de {name}',
 
   // Side panels
   'history.heading': 'Evolução por geração',
@@ -212,6 +214,7 @@ export const pt = {
   'log.track': 'Novo circuito: {name}.',
   'log.trackLearned': 'Novo circuito: {name}. Os pilotos levam o que aprenderam no anterior.',
   'log.glLost': 'A vista 3D parou (a placa de vídeo liberou o contexto WebGL). O treino segue no mapa 2D.',
+  'log.trainFrom': 'Treino recomeçado a partir de {name}.',
 
   // Toasts over the view: a milestone of the log, after its generation
   'toast': 'Ger. {n}: {text}',
@@ -492,6 +495,8 @@ export const en: Record<TextKey, string> = {
   'pilots.delete': 'Delete',
   'pilots.deleteConfirm': 'Really delete?',
   'pilots.watch': 'Watch',
+  'pilots.trainFrom': 'Train from this one',
+  'pilots.ancestor': 'Descends from {name}',
 
   // Side panels
   'history.heading': 'Progress by generation',
@@ -530,6 +535,7 @@ export const en: Record<TextKey, string> = {
   'log.track': 'New circuit: {name}.',
   'log.trackLearned': 'New circuit: {name}. The drivers take what they learned on the last one with them.',
   'log.glLost': 'The 3D view stopped (the graphics card released the WebGL context). Training goes on in the 2D map.',
+  'log.trainFrom': 'Training restarted from {name}.',
 
   // Toasts over the view: a milestone of the log, after its generation
   'toast': 'Gen. {n}: {text}',

@@ -98,6 +98,20 @@ describe('pilot store', () => {
     assert.deepEqual(new PilotStore(storage).list(), [pilot('b')]);
   });
 
+  it("gives a renamed pilot's new name to its descendants, which keep it once it is deleted", () => {
+    const storage = new MemoryStorage();
+    const store = new PilotStore(storage);
+    store.add(pilot('a'));
+    store.add(pilot('b', { ancestor: { id: 'a', name: 'Lontra Serena a' } }));
+    store.add(pilot('c', { ancestor: { id: 'z', name: 'Coruja Atenta 4' } }));
+    store.update('a', { name: 'Lince Sereno 9' });
+    store.remove('a');
+    assert.deepEqual(new PilotStore(storage).list(), [
+      pilot('c', { ancestor: { id: 'z', name: 'Coruja Atenta 4' } }),
+      pilot('b', { ancestor: { id: 'a', name: 'Lince Sereno 9' } }),
+    ]);
+  });
+
   it('refuses the 51st pilot and keeps the 50', () => {
     assert.equal(MAX_PILOTS, 50);
     const storage = new MemoryStorage();
