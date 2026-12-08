@@ -220,9 +220,10 @@ for (const algorithm of algorithms) {
   button.type = 'button';
   button.dataset.id = algorithm.id;
   button.addEventListener('click', () => {
-    if (algorithm.id === trainer.algorithm) return;
-    // Another algorithm changes the training: the training comes back on screen.
+    // A click on the algorithms is about the training, the one already chosen included: the
+    // training comes back on screen.
     stopWatching();
+    if (algorithm.id === trainer.algorithm) return;
     trainer.setAlgorithm(algorithm.id);
     telemetry.clear();
     log('log.algorithm', { name: () => t(`algo.${algorithm.id}`) });
