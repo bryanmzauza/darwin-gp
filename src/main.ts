@@ -22,6 +22,7 @@ import { Sparkline } from './ui/sparkline';
 import { readItem, writeItem } from './ui/storage';
 import { Telemetry } from './ui/telemetry';
 import { Toasts } from './ui/toasts';
+import { pickSeed } from './ui/urlSeed';
 
 const cfg = defaultConfig;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -40,7 +41,18 @@ applyDom(document);
 // ---------- Starting state, reproducible through the URL: ?seed=7&track=monza&algo=es&view=tv&speed=max&lang=en ----------
 
 const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed')) || 1;
+const { seed, drawn } = pickSeed(params.get('seed'), Math.random);
+if (drawn) {
+  // The drawn seed goes into the link, so that copying the address reproduces this training.
+  const url = new URL(location.href);
+  url.searchParams.set('seed', String(seed));
+  try {
+    history.replaceState(history.state, '', url);
+  } catch {
+    // A frame with an opaque origin refuses to change its address: the training goes on with the
+    // drawn seed all the same, only the link does not show it.
+  }
+}
 const requestedAlgorithm = params.get('algo');
 const startAlgorithm: AlgorithmId = algorithms.some((a) => a.id === requestedAlgorithm)
   ? (requestedAlgorithm as AlgorithmId)

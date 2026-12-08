@@ -32,10 +32,12 @@ A URL reproduz um treino: a mesma seed, o mesmo circuito e o mesmo algoritmo dã
 |---|---|---|
 | `track` | `interlagos`, `monza`, `spa`, `silverstone`, `monaco`, `spielberg`, `zandvoort`, `cota`, `barcelona`, `hungaroring`, `imola`, `bahrain`, ou `seed-N` para uma pista sorteada | `interlagos` |
 | `algo` | `random`, `hill`, `genetic`, `es`, `de` | `genetic` |
-| `seed` | um número inteiro | `1` |
+| `seed` | um número inteiro de 1 a 999 999 999 | sorteada (1 a 999 999) e escrita no link |
 | `view` | `chase`, `tv`, `onboard`, `aerial`, `map` | `chase` |
 | `speed` | `1`, `4`, `16`, `max` | `4` |
 | `lang` | `pt`, `en` | o idioma do navegador (português, ou inglês para qualquer outro); a escolha nos botões PT/EN fica lembrada na próxima visita |
+
+Sem `seed`, a página sorteia uma e a escreve no link: copiar o endereço reproduz o treino.
 
 Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página não conhece volta para o padrão.
 
