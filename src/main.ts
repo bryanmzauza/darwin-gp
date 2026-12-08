@@ -564,7 +564,8 @@ function hideTip(): void {
 /** Opens the tip of input `index` beside (`x`, `y`), or moves it there; no input (null) closes it. */
 function showTip(index: number | null, x: number, y: number): void {
   const key = index === null ? undefined : networkInputs[index];
-  if (index === null || !key) {
+  // A network folded away on a phone has no rows on screen to explain.
+  if (index === null || !key || networkCanvas.hidden) {
     hideTip();
     return;
   }
@@ -583,8 +584,10 @@ function showTip(index: number | null, x: number, y: number): void {
   const left = Math.max(4, Math.min(x + 14, width - brainTip.offsetWidth - 4));
   const below = y + 16;
   const top = below + brainTip.offsetHeight <= height - 4 ? below : Math.max(4, y - brainTip.offsetHeight - 10);
-  brainTip.style.left = `${left}px`;
-  brainTip.style.top = `${top}px`;
+  // The tip is placed in the panel, the point is on the canvas: on a phone the fold button sits
+  // above the canvas, inside the panel.
+  brainTip.style.left = `${networkCanvas.offsetLeft + left}px`;
+  brainTip.style.top = `${networkCanvas.offsetTop + top}px`;
 }
 
 /** Writes an open tip again, in the page's language now. */
@@ -624,6 +627,58 @@ document.addEventListener('pointerdown', (event) => {
 window.addEventListener('resize', () => {
   if (tip) hideTip();
 });
+
+// ---------- Narrow screens: the controls right after the view, the network folded on a phone ----------
+
+/**
+ * Below 1200 px the pit wall falls under the whole stage, and what steers the training would come
+ * after the network and the telemetry. These sections move up, right after the view, in this
+ * order; a marker left in each one's place in the pit wall brings it back there.
+ */
+const narrow = matchMedia('(max-width: 1199.98px)');
+const mobileControls = $('mobile-controls');
+const movable = ['.circuit', '.algorithm', '.controls', '#intro'].map((selector) => {
+  const section = document.querySelector<HTMLElement>(`.pitwall > ${selector}`)!;
+  const marker = document.createComment(` ${selector} `);
+  section.before(marker);
+  return { section, marker };
+});
+
+function placeSections(): void {
+  // A moved node loses the keyboard focus: the control that had it takes it back.
+  const focused = document.activeElement;
+  for (const { section, marker } of movable) {
+    if (narrow.matches) mobileControls.append(section);
+    else marker.after(section);
+  }
+  if (focused instanceof HTMLElement && focused !== document.activeElement) focused.focus({ preventScroll: true });
+}
+
+narrow.addEventListener('change', placeSections);
+placeSections();
+
+/** On a phone the network starts folded: its canvas alone is taller than the view above it. */
+const phone = matchMedia('(max-width: 639.98px)');
+const brainToggle = $<HTMLButtonElement>('brain-toggle');
+/** Folded: the canvas is hidden and the network is not drawn. */
+let networkFolded = false;
+
+function foldNetwork(folded: boolean): void {
+  networkFolded = folded;
+  networkCanvas.hidden = folded;
+  brainToggle.setAttribute('aria-expanded', String(!folded));
+  // The key travels with the state, so a language switch keeps the right words on the button.
+  const key: TextKey = folded ? 'brain.show' : 'brain.hide';
+  brainToggle.dataset.i18n = key;
+  brainToggle.textContent = t(key);
+  if (folded) hideTip();
+}
+
+brainToggle.addEventListener('click', () => foldNetwork(!networkFolded));
+// Crossing the line decides: folded on the way down, open on the way up. On either side, the
+// visitor's last choice stands.
+phone.addEventListener('change', () => foldNetwork(phone.matches));
+foldNetwork(phone.matches);
 
 // ---------- Ghost car: the record lap, driven again by the car that set it ----------
 
@@ -719,10 +774,12 @@ function frame(): void {
   } catch (error) {
     report('telemetry', error);
   }
-  try {
-    networkView.draw(focus, trainer.episode.shape, followed !== null);
-  } catch (error) {
-    report('network', error);
+  if (!networkFolded) {
+    try {
+      networkView.draw(focus, trainer.episode.shape, followed !== null);
+    } catch (error) {
+      report('network', error);
+    }
   }
   if (frameCount++ % 6 === 0) refreshReadouts();
 }

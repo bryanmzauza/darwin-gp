@@ -55,6 +55,9 @@ export const pt = {
   'dash.aria': 'Telemetria do líder: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
   'brain.ariaFollowed': 'Rede neural do nº {n}: o que cada sensor está dizendo e o que ela decide',
   'dash.ariaFollowed': 'Telemetria do nº {n}: pedais, volante, velocidade, motor, aerodinâmica, energia, pneus, freios, forças G e altimetria',
+  // On a phone the network starts folded away behind a button
+  'brain.show': 'Mostrar a rede neural',
+  'brain.hide': 'Esconder a rede neural',
 
   // Following a car picked in the timing tower
   'follow.badge': 'Seguindo o nº {n} · Voltar ao líder (Esc)',
@@ -337,6 +340,9 @@ export const en: Record<TextKey, string> = {
   'dash.aria': "The leader's telemetry: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation",
   'brain.ariaFollowed': 'The neural network of no. {n}: what each sensor is saying and what it decides',
   'dash.ariaFollowed': 'The telemetry of no. {n}: pedals, steering, speed, engine, aerodynamics, energy, tyres, brakes, g-forces and elevation',
+  // On a phone the network starts folded away behind a button
+  'brain.show': 'Show the neural network',
+  'brain.hide': 'Hide the neural network',
 
   // Following a car picked in the timing tower
   'follow.badge': 'Following no. {n} · Back to the leader (Esc)',

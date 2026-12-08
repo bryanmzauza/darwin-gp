@@ -52,11 +52,16 @@
           </div>
           <!-- No data-i18n on the names of the network and the telemetry, nor on the points heading: they name the car in focus, and main.ts writes them. -->
           <section class="brain" id="brain" aria-label="Rede neural do líder: o que cada sensor está dizendo e o que ela decide">
+            <!-- Shown on a phone only, where the network starts folded away; main.ts switches its text with the state. -->
+            <button type="button" class="brain-toggle" id="brain-toggle" aria-controls="network" aria-expanded="true" data-i18n="brain.hide">Esconder a rede neural</button>
             <canvas id="network"></canvas>
             <!-- What the input under the pointer measures; main.ts fills and places it. -->
             <div class="brain-tip" id="brain-tip" role="tooltip" hidden></div>
           </section>
         </div>
+
+        <!-- Below 1200 px main.ts moves the circuit, the algorithm, the controls and the first-visit card here, right after the view. -->
+        <div class="mobile-controls" id="mobile-controls"></div>
 
         <section
           class="dash"
@@ -95,7 +100,7 @@
           <button type="button" id="new-track" data-i18n="circuit.newTrack">Sortear pista</button>
         </section>
 
-        <section>
+        <section class="algorithm">
           <h2 data-i18n="algo.heading">Algoritmo de aprendizado</h2>
           <div class="segmented" id="algorithms" role="group" aria-label="Algoritmo de aprendizado" data-i18n-aria="algo.heading"></div>
           <p class="hint" id="algorithm-hint"></p>
