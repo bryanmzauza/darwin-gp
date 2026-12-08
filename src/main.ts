@@ -258,10 +258,12 @@ const pauseButton = $<HTMLButtonElement>('pause');
 pauseButton.addEventListener('click', () => {
   paused = !paused;
   // The keys travel with the state, so a language switch keeps the right words on the button.
-  pauseButton.dataset.i18n = paused ? 'controls.resume' : 'controls.pause';
-  pauseButton.dataset.i18nTitle = paused ? 'controls.resumeTitle' : 'controls.pauseTitle';
-  pauseButton.textContent = t(paused ? 'controls.resume' : 'controls.pause');
-  pauseButton.title = t(paused ? 'controls.resumeTitle' : 'controls.pauseTitle');
+  const key: TextKey = paused ? 'controls.resume' : 'controls.pause';
+  const titleKey: TextKey = paused ? 'controls.resumeTitle' : 'controls.pauseTitle';
+  pauseButton.dataset.i18n = key;
+  pauseButton.dataset.i18nTitle = titleKey;
+  pauseButton.textContent = t(key);
+  pauseButton.title = t(titleKey);
 });
 
 const speedBox = $<HTMLDivElement>('speeds');
@@ -460,7 +462,8 @@ function refreshReadouts(): void {
   let lap = trainer.bestLapTime ?? Infinity;
   for (const car of episode.cars) lap = Math.min(lap, car.bestLap);
   statLap.textContent = lap < Infinity ? formatLap(lap) : t('stat.noLap');
-  statRecord.textContent = `${(trainer.champion?.fitness ?? 0).toFixed(0)} pts`;
+  // Rounded, not toFixed: a record a hair below zero would read "-0 pts".
+  statRecord.textContent = `${Math.round(trainer.champion?.fitness ?? 0)} pts`;
   circuitPanel.setBestLap(lap < Infinity ? lap : null);
 
   // Like a timing tower: cars still racing first, retired cars below, each group by distance.
@@ -501,8 +504,9 @@ const trackWrap = document.querySelector<HTMLElement>('.track-wrap')!;
 // Embedded in a frame that does not allow it, or on a phone without the API: no F at all.
 if (!document.fullscreenEnabled) {
   const keysHint = $<HTMLParagraphElement>('keys-hint');
-  keysHint.dataset.i18n = 'controls.keysNoFullscreen';
-  keysHint.textContent = t('controls.keysNoFullscreen');
+  const key: TextKey = 'controls.keysNoFullscreen';
+  keysHint.dataset.i18n = key;
+  keysHint.textContent = t(key);
 }
 
 /**

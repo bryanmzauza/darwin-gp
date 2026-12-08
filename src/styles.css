@@ -242,6 +242,8 @@ body {
   align-items: flex-start;
   gap: 6px;
   max-width: 100%;
+  /* They only tell: a click or a drag over them belongs to the view underneath. */
+  pointer-events: none;
 }
 
 .toast {
@@ -1050,11 +1052,16 @@ button[aria-pressed='true'] {
     text-align: left;
   }
 
-  .brain-toggle:hover {
-    background: rgba(244, 245, 240, 0.08);
+  /* Only where a pointer hovers: on a touch screen the tint would stay after the tap. */
+  @media (hover: hover) {
+    .brain-toggle:hover {
+      background: rgba(244, 245, 240, 0.08);
+    }
   }
 
+  /* The page's purple ring would hardly show on the dark bar. */
   .brain-toggle:focus-visible {
+    outline-color: var(--paper);
     outline-offset: -3px;
   }
 

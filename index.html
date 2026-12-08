@@ -29,7 +29,7 @@
             <div><dt data-i18n="stat.record">Recorde</dt><dd id="stat-record">0 pts</dd></div>
           </dl>
           <!-- The record of every generation in one line; a click scrolls to the full chart. -->
-          <button type="button" class="spark" id="spark" data-i18n-aria="spark.aria"><canvas id="sparkline"></canvas></button>
+          <button type="button" class="spark" id="spark" aria-label="Recorde ao longo das gerações: ir para o gráfico completo" data-i18n-aria="spark.aria"><canvas id="sparkline"></canvas></button>
           <div class="segmented compact" id="lang" role="group" aria-label="Idioma" data-i18n-aria="lang.aria">
             <button type="button" data-lang="pt" aria-pressed="true" title="Português" data-i18n-title="lang.pt">PT</button>
             <button type="button" data-lang="en" aria-pressed="false" title="Inglês" data-i18n-title="lang.en">EN</button>
@@ -46,7 +46,7 @@
               <div class="track-tools segmented compact views" id="views" role="group" aria-label="Câmera" data-i18n-aria="view.camera"></div>
               <div class="view-notes" id="view-notes">
                 <button type="button" class="follow-badge" id="follow-badge" aria-keyshortcuts="Escape" hidden></button>
-                <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+                <div class="toasts" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
               </div>
             </div>
           </div>

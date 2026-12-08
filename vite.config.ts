@@ -23,7 +23,8 @@ function ogPreview(): Plugin {
     name: 'og-preview',
     transformIndexHtml(html) {
       const tags = ogTags(process.env.SITE_URL).replaceAll('\n', '\n    ');
-      return html.replace('</head>', `  ${tags}\n  </head>`);
+      // A function, so that a `$&` or `$'` in a hand-set SITE_URL is written as it is, not expanded.
+      return html.replace('</head>', () => `  ${tags}\n  </head>`);
     },
   };
 }
