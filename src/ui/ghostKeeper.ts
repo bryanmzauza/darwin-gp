@@ -1,10 +1,23 @@
 import type { SimConfig } from '../core/config';
-import { recordLap, type GhostLap } from '../core/ghost';
-import type { EpisodeOptions } from '../core/simulation';
+import { recordLap, type GhostLap, type GhostPose } from '../core/ghost';
+import type { Car, EpisodeOptions } from '../core/simulation';
 import type { Track } from '../core/track';
 
 /** Drives a lap again and records it, or returns null when the lap cannot be found. */
 export type Recorder = (track: Track, genome: Float32Array, cfg: SimConfig, lapTime: number, options: EpisodeOptions) => GhostLap | null;
+
+/** The ghost where it stands this frame, with the id of the car that set the lap, for its livery. */
+export interface ShownGhost {
+  pose: GhostPose;
+  carId: number;
+}
+
+/** What a race that has just ended tells the keeper: its circuit, its options and each car's best lap. */
+export interface FinishedRace {
+  readonly track: Track;
+  readonly options: Readonly<EpisodeOptions>;
+  readonly cars: ReadonlyArray<Pick<Car, 'id' | 'genome' | 'bestLap'>>;
+}
 
 /** A record lap waiting to be recorded. */
 interface Offer {
@@ -36,6 +49,19 @@ export class GhostKeeper {
    */
   offer(track: Track, genome: Float32Array, lapTime: number, options: EpisodeOptions): void {
     this.pending = { track, genome: genome.slice(), lapTime, options: { ...options } };
+  }
+
+  /**
+   * Offers the lap of `race` that has just beaten the record, if it set one. `lapTime` is the
+   * race's fastest lap, null when no car completed one; `previous` is the record before the race,
+   * null before any lap. The lap belongs to the car whose best lap it is, bit for bit: raced alone
+   * under its own id, with the race's options, that car drives every lap exactly as it did among
+   * the others, in its own livery.
+   */
+  offerRecord(race: FinishedRace, lapTime: number | null, previous: number | null): void {
+    if (lapTime === null || (previous !== null && lapTime >= previous)) return;
+    const car = race.cars.find((candidate) => Object.is(candidate.bestLap, lapTime));
+    if (car) this.offer(race.track, car.genome, car.bestLap, { ...race.options, carIdOffset: car.id });
   }
 
   /** Records the pending offer if the last recording is `INTERVAL_MS` old; true when a new ghost was made. */

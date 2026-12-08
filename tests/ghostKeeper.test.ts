@@ -109,4 +109,49 @@ describe('ghost keeper', () => {
     assert.equal(keeper.current('interlagos'), null);
     assert.equal(calls.length, 1);
   });
+
+  it('keeps the pace of recordings across a clear', () => {
+    const keeper = new GhostKeeper(fakeRecorder().record);
+    keeper.offer(interlagos, genome(1), 75, {});
+    assert.equal(keeper.update(0, cfg), true);
+    keeper.clear();
+    keeper.offer(interlagos, genome(2), 74, {});
+    assert.equal(keeper.update(1000, cfg), false);
+    assert.equal(keeper.update(2000, cfg), true);
+  });
+
+  it('offers the lap of a race only when it beats the record, under the car that drove it', () => {
+    const { record, calls } = fakeRecorder();
+    const keeper = new GhostKeeper(record);
+    const race = {
+      track: interlagos,
+      options: { carIdOffset: 20 },
+      cars: [
+        { id: 20, genome: genome(1), bestLap: Infinity },
+        // A hair slower than the record lap: the car is found by its lap time bit for bit.
+        { id: 21, genome: genome(2), bestLap: 72 + 1e-12 },
+        { id: 22, genome: genome(3), bestLap: 72 },
+      ],
+    };
+    // No car completed a lap.
+    keeper.offerRecord(race, null, 80);
+    assert.equal(keeper.update(0, cfg), false);
+    // A lap no faster than the record.
+    keeper.offerRecord(race, 72, 72);
+    assert.equal(keeper.update(0, cfg), false);
+    assert.equal(calls.length, 0);
+    // A new record, then the first lap of a training: offered under the id the car raced with.
+    keeper.offerRecord(race, 72, 72.5);
+    assert.equal(keeper.update(0, cfg), true);
+    keeper.offerRecord(race, 72, null);
+    assert.equal(keeper.update(2000, cfg), true);
+    assert.deepEqual(
+      calls.map((call) => [call.genome, call.lapTime, call.options.carIdOffset]),
+      [
+        [[3], 72, 22],
+        [[3], 72, 22],
+      ],
+    );
+    assert.equal(keeper.current('interlagos')?.carId, 22);
+  });
 });

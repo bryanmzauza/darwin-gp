@@ -3,6 +3,7 @@ import type { GhostPose } from '../../core/ghost';
 import { isOut, type Car, type Episode } from '../../core/simulation';
 import type { Track } from '../../core/track';
 import type { VehicleParams } from '../../core/vehicle';
+import type { ShownGhost } from '../ghostKeeper';
 import {
   buildCarBody,
   buildWheel,
@@ -439,7 +440,7 @@ export class Renderer3D {
    * `focus` is the car the camera follows and marks: the leader, or a car picked in the timing
    * tower. `ghost` is the record lap where it stands now, with the id of the car that set it.
    */
-  draw(episode: Episode, cfg: SimConfig, steps: number, mode: Camera3D, focus: Car, ghost: { pose: GhostPose; carId: number } | null): void {
+  draw(episode: Episode, cfg: SimConfig, steps: number, mode: Camera3D, focus: Car, ghost: ShownGhost | null): void {
     const { gl, scene, track } = this;
     if (!scene || !track) return;
 
@@ -513,11 +514,13 @@ export class Renderer3D {
   /**
    * The ghost car, see-through and paler (LIT_FRAGMENT, state.z 2), in a pass of its own after the
    * solid ones. It casts no shadow, neither from the sun nor on contact: it is not really there.
-   * It writes no depth, so whatever it passes in front of still shows through, and it is left out
-   * of the shot by the rule that keeps cars out of the lens, so it never covers the car in focus.
+   * It writes no depth, so whatever it passes in front of still shows through. It never covers the
+   * car in focus: it is left out of the shot by the rule that keeps cars out of the lens, and by
+   * the one that draws one car per spot. When the car in focus drives the record lap itself (an
+   * elite kept as it was, on the lap the record was set), the two coincide for the whole lap.
    */
   private drawGhost(pose: GhostPose, carId: number, focus: Car, clearance: number, params: VehicleParams): void {
-    if (this.inTheWay(pose, focus, clearance)) return;
+    if (samePlace(pose, focus) || this.inTheWay(pose, focus, clearance)) return;
     if (!sphereVisible(this.planes, pose.x, pose.z + 0.5, pose.y, 3.4)) return;
     const { gl } = this;
     const set = this.ghostSet;
@@ -574,8 +577,7 @@ export class Renderer3D {
       const car = cars[i];
       let stacked = car !== focus && this.inTheWay(car, focus, clearance) ? 1 : 0;
       for (let j = 0; j < shown && !stacked; j++) {
-        const other = cars[this.shown[j]];
-        if (Math.abs(other.x - car.x) < 0.6 && Math.abs(other.y - car.y) < 0.6 && Math.abs(other.heading - car.heading) < 0.1) {
+        if (samePlace(cars[this.shown[j]], car)) {
           stacked = 1;
           break;
         }
@@ -642,13 +644,13 @@ export class Renderer3D {
     const flip = left ? -1 : 1;
     const l = this.local;
     // Columns: spin about the axle, then the left-side flip, then steering about the vertical.
-    const column = (offset: number, vx: number, vy: number, vz: number) => {
+    const column = (at: number, vx: number, vy: number, vz: number) => {
       vx *= flip;
       vz *= flip;
-      l[offset] = vx * cs - vz * ss;
-      l[offset + 1] = vy;
-      l[offset + 2] = vx * ss + vz * cs;
-      l[offset + 3] = 0;
+      l[at] = vx * cs - vz * ss;
+      l[at + 1] = vy;
+      l[at + 2] = vx * ss + vz * cs;
+      l[at + 3] = 0;
     };
     column(0, cp, sp, 0);
     column(4, -sp, cp, 0);
@@ -933,6 +935,20 @@ function deg(d: number): number {
 
 function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+/** Where a car or the ghost stands on the map, and which way it faces. */
+type Spot = { readonly x: number; readonly y: number; readonly heading: number };
+
+/**
+ * Whether two cars (or a car and the ghost) stand on the same spot facing the same way, so that
+ * only one of them is drawn: identical cars drawn on top of each other flicker between their
+ * liveries, and the ghost drawn over a car washes it out. The headings are compared modulo a full
+ * turn, because the simulator never wraps them: at the same spot, a car on its second lap faces
+ * 2π more than a car on its first.
+ */
+function samePlace(a: Spot, b: Spot): boolean {
+  return Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(wrapAngle(a.heading - b.heading)) < 0.1;
 }
 
 function copy(dst: Float32Array, at: number, src: Float32Array, from: number, count: number): void {

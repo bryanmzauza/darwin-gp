@@ -1,6 +1,6 @@
 import { defaultConfig } from './core/config';
 import { ghostPose, type GhostPose } from './core/ghost';
-import { inputKeys, isOut, scoreCar, type Car, type Episode } from './core/simulation';
+import { inputKeys, isOut, scoreCar, type Car } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
@@ -9,7 +9,7 @@ import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { CircuitPanel } from './ui/circuitPanel';
 import { CrashMarks } from './ui/crashMarks';
 import { resolveFocus, type Followed } from './ui/focus';
-import { GhostKeeper } from './ui/ghostKeeper';
+import { GhostKeeper, type ShownGhost } from './ui/ghostKeeper';
 import { Renderer3D, type Camera3D } from './ui/gl/renderer3d';
 import { applyDom, getLang, initLang, inputHelp, inputLabel, onLangChange, setLang, t, trackName, type TextKey } from './ui/i18n';
 import { Minimap } from './ui/minimap';
@@ -682,29 +682,16 @@ foldNetwork(phone.matches);
 
 // ---------- Ghost car: the record lap, driven again by the car that set it ----------
 
-/**
- * Hands the keeper the lap that has just beaten the record on this circuit, if the generation
- * that ended in `episode` set one. `previous` is the record before it, null before any lap.
- */
-function offerGhost(episode: Episode, record: GenerationRecord, previous: number | null): void {
-  const lap = record.bestLapTime;
-  if (lap === null || (previous !== null && lap >= previous)) return;
-  const car = episode.cars.find((candidate) => Object.is(candidate.bestLap, lap));
-  // Raced alone under its own id, with the race's options, the car drives every lap exactly as
-  // it did among the others, in its own livery.
-  if (car) ghostKeeper.offer(episode.track, car.genome, car.bestLap, { ...episode.options, carIdOffset: car.id });
-}
-
 /** Where the ghost is this frame, rewritten in place. */
 const ghostAt: GhostPose = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, steer: 0, vx: 0 };
-const shownGhost: { pose: GhostPose; carId: number } = { pose: ghostAt, carId: 0 };
+const shownGhost: ShownGhost = { pose: ghostAt, carId: 0 };
 
 /**
  * The ghost as it stands now, on the lap clock of the car in focus, so the two cross the line
  * together every lap. None while that car is out of the race or done, nor once its lap has run
  * longer than the record (the clock is not clamped: the ghost waits at the line, unseen).
  */
-function ghostFor(focus: Car): { pose: GhostPose; carId: number } | null {
+function ghostFor(focus: Car): ShownGhost | null {
   const ghost = ghostKeeper.current(trainer.track.id);
   if (!ghost || focus.status !== 'running') return null;
   if (!ghostPose(ghost.lap, focus.time - focus.lapStart, ghostAt)) return null;
@@ -741,7 +728,7 @@ function frame(): void {
       if (record) {
         // The step that ends a generation already starts the next one: its cars are in `before`.
         crashMarks.add(record.generation, before.cars);
-        offerGhost(before, record, lapRecord);
+        ghostKeeper.offerRecord(before, record.bestLapTime, lapRecord);
         onGeneration(record);
       } else {
         const focus = focusCar();
@@ -753,11 +740,16 @@ function frame(): void {
     }
   }
 
-  // A new record is driven again here, off the simulation loop: at most once every two seconds,
-  // and only when one is waiting.
-  ghostKeeper.update(performance.now(), cfg);
   const focus = focusCar();
-  const ghost = ghostFor(focus);
+  // A new record is driven again here, off the simulation loop: at most once every two seconds,
+  // and only when one is waiting. A failure there costs the ghost, never the rest of the frame.
+  let ghost: ShownGhost | null = null;
+  try {
+    ghostKeeper.update(performance.now(), cfg);
+    ghost = ghostFor(focus);
+  } catch (error) {
+    report('ghost', error);
+  }
   const extras: MapExtras = { crashes: crashMarks, generation: trainer.generation, ghost: ghost?.pose ?? null };
   try {
     if (view === 'map') {
