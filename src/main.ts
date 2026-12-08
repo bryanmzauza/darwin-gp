@@ -529,6 +529,18 @@ function focusVisible(element: Element): boolean {
  * finger clears it, also on the element that already has the focus.
  */
 let focusFromKeyboard = true;
+/**
+ * The element that had the focus when the window lost it. Coming back to the window or the tab
+ * gives it the focus again, and the browser then shows it as keyboard-focused whatever brought it
+ * there: that `focusin` changes nothing. Only the first `focusin` after the window left is
+ * compared, so the order of the window's `focus` and that `focusin` does not matter.
+ */
+let focusedOnLeave: EventTarget | null = null;
+/** Set while the page itself gives the focus back to the control that had it. */
+let refocusing = false;
+window.addEventListener('blur', (event) => {
+  if (event.target === window) focusedOnLeave = document.activeElement;
+});
 document.addEventListener(
   'pointerdown',
   () => {
@@ -537,7 +549,10 @@ document.addEventListener(
   true,
 );
 document.addEventListener('focusin', (event) => {
-  focusFromKeyboard = event.target instanceof Element && focusVisible(event.target);
+  if (refocusing) return;
+  const returning = event.target === focusedOnLeave;
+  focusedOnLeave = null;
+  if (!returning) focusFromKeyboard = event.target instanceof Element && focusVisible(event.target);
 });
 
 /** Puts the view alone on the screen, or brings the page back. */
@@ -697,13 +712,18 @@ const movable = ['.circuit', '.algorithm', '.controls', '#intro'].map((selector)
 });
 
 function placeSections(): void {
-  // A moved node loses the keyboard focus: the control that had it takes it back.
+  // A moved node loses the keyboard focus: the control that had it takes it back, the way it first
+  // got it (a button clicked with the mouse must not turn into one reached with Tab).
   const focused = document.activeElement;
   for (const { section, marker } of movable) {
     if (narrow.matches) mobileControls.append(section);
     else marker.after(section);
   }
-  if (focused instanceof HTMLElement && focused !== document.activeElement) focused.focus({ preventScroll: true });
+  if (focused instanceof HTMLElement && focused !== document.activeElement) {
+    refocusing = true;
+    focused.focus({ preventScroll: true });
+    refocusing = false;
+  }
 }
 
 narrow.addEventListener('change', placeSections);
