@@ -13,7 +13,7 @@ Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o qu
 ```bash
 npm install
 npm run dev              # abre a simulação em http://localhost:5173
-npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática, dos dois idiomas e da corrida de ouro
+npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática, dos dois idiomas, da interface (carro em foco, atalhos, avisos, mini-gráfico, mapa de batidas, fantasma, linhas da rede, prévia do link) e da corrida de ouro
 npm run golden           # refaz a corrida de ouro e compara com a gravada, bit a bit
 npm run typecheck        # checagem de tipos
 npm run build            # versão estática em dist/
@@ -60,7 +60,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
 - **Carro fantasma**: a volta mais rápida do treino neste circuito, refeita pelo piloto que a marcou, corre translúcida, sincronizada com o relógio da volta do carro em foco, e os dois cruzam a linha juntos a cada volta. Na vista 3D ele tem a pintura do carro que fez a volta, clareada e sem sombra, e some quando ficaria entre a câmera e o carro em foco ou bem em cima dele (quando o carro em foco é o próprio piloto do recorde, na volta em que o marcou); nos mapas é um círculo vazado. Ele não aparece enquanto o carro em foco está fora da corrida nem depois que a volta desse carro passa do tempo do recorde, e é apagado ao trocar de circuito ou de população e ao recomeçar.
 - **O carro em foco** é o líder, até um clique numa linha da classificação. A partir daí a câmera, o marcador e os sensores na vista, os mapas, a rede, a telemetria e os pontos passam a ser daquele carro, e um selo no alto da vista diz qual é. A câmera fica nele mesmo que ele saia da pista. O selo, a tecla Esc ou um novo clique na mesma linha voltam ao líder. Seguir acaba no fim da geração, e também ao trocar de circuito, de algoritmo ou de população, ou ao recomeçar.
 - **Atalhos de teclado**: 1 a 5 escolhem a câmera, na ordem dos botões; espaço pausa e continua; F põe a vista em tela cheia e tira dela; Esc volta ao líder. Nenhum atalho age enquanto se digita num campo. O espaço aperta um botão só quando se chegou a ele pelo teclado (com Tab); depois de um clique com o mouse, ele pausa.
-- **No celular e em telas estreitas** (abaixo de 1200 px), o circuito, o algoritmo, os controles e o cartão de primeira visita vêm logo depois da vista, antes da telemetria. No celular (abaixo de 640 px) a rede começa recolhida, e o botão **Mostrar a rede neural** a abre.
+- **No celular e em telas estreitas** (abaixo de 1200 px), o circuito, o algoritmo, os controles e o cartão de primeira visita vêm depois da vista e da rede, antes da telemetria. No celular (abaixo de 640 px) a rede começa recolhida, então eles ficam logo depois da vista, e o botão **Mostrar a rede neural** a abre. Como a classificação fica bem abaixo da vista, um clique numa linha dela para seguir um carro leva a página de volta até a vista.
 
 ![Telemetria do líder em Interlagos: quinta marcha a 223 km/h com o DRS aberto, MGU-K entregando 120 kW, ainda 1,1 g de aceleração, pneus entre 83 e 96 °C](docs/telemetria.png)
 
@@ -326,7 +326,7 @@ src/
   ui/gl/         vista 3D em WebGL 2: carro, pinturas, shaders, câmeras
   ui/gl/scene/   cenário: terreno, pista, entorno, construções, vegetação, temas por circuito
   main.ts        liga a interface ao treino
-scripts/         benchmark, piloto de referência, importador dos circuitos e gravador da corrida de ouro
+scripts/         benchmark, piloto de referência, importador dos circuitos, gravador da corrida de ouro e etiquetas da prévia do link
 tests/           testes com node:test; a corrida de ouro gravada fica em tests/fixtures/
 docs/            imagens deste README
 ```
