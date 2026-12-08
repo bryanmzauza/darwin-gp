@@ -25,7 +25,7 @@ const adjective = (masculine: string, feminine = masculine): Adjective => ({ mas
 
 export const ANIMALS: readonly Animal[] = [
   ...animals('masculine', ['Falcão', 'Gavião', 'Lince', 'Lobo', 'Guepardo', 'Tubarão', 'Carcará', 'Golfinho', 'Bisão', 'Texugo', 'Javali', 'Furão']),
-  ...animals('feminine', ['Onça', 'Coruja', 'Raposa', 'Jaguatirica', 'Águia', 'Gazela', 'Lebre', 'Arara', 'Andorinha', 'Leoa', 'Garça', 'Ariranha']),
+  ...animals('feminine', ['Onça', 'Coruja', 'Raposa', 'Lontra', 'Águia', 'Gazela', 'Lebre', 'Arara', 'Andorinha', 'Leoa', 'Garça', 'Ariranha']),
 ];
 
 export const ADJECTIVES: readonly Adjective[] = [

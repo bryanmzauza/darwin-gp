@@ -26,6 +26,14 @@ describe('generated driver names', () => {
     const first = generateName(createRng(7));
     assert.notEqual(generateName(createRng(7), new Set([first])), first);
   });
+
+  it('every generated name passes validateName unchanged', () => {
+    // 99 is the longest number, so each pair is tried at its longest.
+    const refused = ANIMALS.flatMap((animal) =>
+      ADJECTIVES.map((adjective) => `${animal.name} ${adjective[animal.gender]} 99`).filter((name) => validateName(name) !== name),
+    );
+    assert.deepEqual(refused, []);
+  });
 });
 
 describe('names typed in', () => {
