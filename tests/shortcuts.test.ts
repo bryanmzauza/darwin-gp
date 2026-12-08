@@ -37,4 +37,9 @@ describe('keyboard shortcuts', () => {
     for (const tag of ['BUTTON', 'A', 'SUMMARY']) assert.equal(shortcutFor(' ', on(tag), none), null, tag);
     assert.deepEqual(shortcutFor('1', on('BUTTON'), none), { kind: 'view', index: 0 });
   });
+
+  it('pauses on a button that a mouse click left focused', () => {
+    for (const tag of ['BUTTON', 'A', 'SUMMARY']) assert.deepEqual(shortcutFor(' ', on(tag), none, false), { kind: 'pause' }, tag);
+    assert.equal(shortcutFor(' ', on('INPUT'), none, false), null);
+  });
 });

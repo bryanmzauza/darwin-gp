@@ -26,6 +26,13 @@ import { Toasts } from './ui/toasts';
 const cfg = defaultConfig;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Scrolls the page to `element`: smoothly, or in one jump for a visitor who asked for less motion. */
+function scrollToSight(element: HTMLElement, block: ScrollLogicalPosition): void {
+  element.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block });
+}
+
 // The language comes first: everything below writes its text through the dictionary.
 initLang();
 applyDom(document);
@@ -393,7 +400,7 @@ const tower = $<HTMLOListElement>('tower');
 const scoreBox = $<HTMLDListElement>('score');
 
 // The header's record line stands for the full chart: a click takes the reader there.
-$('spark').addEventListener('click', () => $('history-section').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+$('spark').addEventListener('click', () => scrollToSight($('history-section'), 'start'));
 
 const TOWER_ROWS = 6;
 const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
@@ -414,7 +421,16 @@ const towerCells = Array.from({ length: TOWER_ROWS }, (_, row) => {
   item.append(button);
   tower.append(item);
   const entry = { item, button, livery: cells[1], car: cells[2], state: cells[3], gap: cells[4], id: -1 };
-  button.addEventListener('click', () => follow(entry.id === followedId() ? null : entry.id));
+  button.addEventListener('click', () => {
+    if (entry.id === followedId()) {
+      follow(null);
+      return;
+    }
+    follow(entry.id);
+    // Below 1200 px the tower lies far under the view, where the camera has just cut to this car:
+    // the view comes into sight. Going back to the leader leaves the page where it is.
+    if (narrow.matches && followedId() === entry.id) scrollToSight(trackWrap, 'nearest');
+  });
   return entry;
 });
 
@@ -489,6 +505,37 @@ if (!document.fullscreenEnabled) {
   keysHint.textContent = t('controls.keysNoFullscreen');
 }
 
+/**
+ * Whether the browser shows `element` as focused from the keyboard (`:focus-visible`). A browser
+ * too old to tell keeps the space bar for every focused button, as before.
+ */
+function focusVisible(element: Element): boolean {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether the keyboard took the focus where it is now, rather than a mouse click or a tap: a
+ * clicked button stays focused, and the space bar would press it again instead of pausing. Read as
+ * the focus arrives, because by the time a key is pressed the browser counts that very key, and
+ * the element matches `:focus-visible` however the focus got there. A press of the mouse or a
+ * finger clears it, also on the element that already has the focus.
+ */
+let focusFromKeyboard = true;
+document.addEventListener(
+  'pointerdown',
+  () => {
+    focusFromKeyboard = false;
+  },
+  true,
+);
+document.addEventListener('focusin', (event) => {
+  focusFromKeyboard = event.target instanceof Element && focusVisible(event.target);
+});
+
 /** Puts the view alone on the screen, or brings the page back. */
 function toggleFullscreen(): void {
   if (!document.fullscreenEnabled) return;
@@ -502,7 +549,8 @@ function toggleFullscreen(): void {
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented) return;
   const target = event.target instanceof HTMLElement ? event.target : document.body;
-  const shortcut = shortcutFor(event.key, target, { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey });
+  const modifiers = { ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
+  const shortcut = shortcutFor(event.key, target, modifiers, focusFromKeyboard);
   if (!shortcut) return;
   // Every repeat of a held space bar carries its own default action, a page down: each one is
   // stopped, not only the first press.
@@ -544,7 +592,7 @@ $('intro-done').addEventListener('click', () => {
 });
 introOpen.addEventListener('click', () => {
   intro.hidden = false;
-  intro.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollToSight(intro, 'start');
   intro.focus({ preventScroll: true });
 });
 
