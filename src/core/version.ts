@@ -17,10 +17,12 @@
  * circuit, bit for bit; tests/golden-reference.test.ts drives the reference driver three laps on
  * each circuit and checks every bit of how they end, the car included. Such a change makes them
  * fail; one they happen to miss counts all the same.
- * Either way, all in the same commit: change the code, change the version below, and run
- * `npm run golden -- --write` to record the race again. The command refuses to record a different
- * race under the same version, so the two never part: a driver saved with this version is a
- * driver of exactly this simulator. Version 1 is everything before this file existed.
+ * Either way, all in the same commit: change the code, change the version below, run
+ * `npm run golden -- --write` to record the race again, and train the shipped champions again with
+ * `npm run champions` and `npm run universal`: they are drivers of one simulator too, and
+ * tests/champions.test.ts fails until they are retrained. The golden command refuses to record a
+ * different race under the same version, so the two never part: a driver saved with this version
+ * is a driver of exactly this simulator. Version 1 is everything before this file existed.
  *
  * The change may leave the stored driver unable to finish (last-bit changes to the maths alone have
  * done it), and then the command stops with "must finish the race". Record another driver instead,
