@@ -111,11 +111,13 @@ export class PilotsPanel {
     this.list.tabIndex = -1;
     this.saveButton.addEventListener('click', () => {
       if (this.saveState === 'ready') {
+        // Saved, the champion is no longer lost by a Train-from: an armed one goes back to plain.
+        this.disarm();
         this.actions.save();
         return;
       }
       // A second click right after a save: "Salvo: <name>." already says why, and stays.
-      if (this.saveState === 'done' && this.justSaved) return;
+      if (this.saveState === 'done' && this.justSaved && this.message?.key === 'pilots.saved') return;
       // A title is never seen on a touch screen: the note says why the click did nothing.
       this.message = SAVE_REASONS[this.saveState];
       this.showNote();
