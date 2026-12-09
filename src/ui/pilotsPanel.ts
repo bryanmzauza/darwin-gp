@@ -80,6 +80,8 @@ export class PilotsPanel {
    * old name, or of a full list.
    */
   private message: { key: TextKey; params: Record<string, string | number> } | null = null;
+  /** Set by a save, until the Save button leaves `done`: a click then leaves "Salvo: <name>." in place. */
+  private justSaved = false;
   /** Set once storage has refused a write: from then on the note says so, for the rest of the visit. */
   private storageLost = false;
   /** How many circuits are checked so far, by driver, while it is checked. */
@@ -113,7 +115,7 @@ export class PilotsPanel {
         return;
       }
       // A second click right after a save: "Salvo: <name>." already says why, and stays.
-      if (this.saveState === 'done' && this.message?.key === 'pilots.saved') return;
+      if (this.saveState === 'done' && this.justSaved) return;
       // A title is never seen on a touch screen: the note says why the click did nothing.
       this.message = SAVE_REASONS[this.saveState];
       this.showNote();
@@ -140,6 +142,7 @@ export class PilotsPanel {
       this.message = null;
       this.showNote();
     }
+    if (state !== 'done') this.justSaved = false;
     this.saveState = state;
     this.showSaveState();
   }
@@ -151,6 +154,7 @@ export class PilotsPanel {
       this.message = null;
     } else if (outcome === 'saved') {
       this.message = { key: 'pilots.saved', params: { name } };
+      this.justSaved = true;
     } else {
       this.message = SAVE_REASONS.full;
     }
@@ -296,21 +300,26 @@ export class PilotsPanel {
         this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)),
       );
     }
-    const remove = this.armable(pilot.id, 'delete', () => this.remove(pilot.id));
-    remove.classList.add('pilot-delete');
-    row.append(remove);
+    row.append(this.armable(pilot.id, 'delete', () => this.remove(pilot.id)));
     return row;
   }
 
   // ---------- Delete, and Train-from while the champion is not saved: a first click arms the button
   // for a few seconds, a second one acts ----------
 
-  /** A button that a first click may arm: it disarms when it loses the focus, as when its timer ends. */
+  /**
+   * A button that a first click may arm, until its timer ends. Delete, the last button of the row,
+   * also disarms when it loses the focus. Train-from does not: it comes before Rename and Delete and
+   * is wider while armed, so shrinking it on the press of one of those would move that button out from
+   * under the pointer before the release, and lose the click. Their own clicks disarm it.
+   */
   private armable(id: string, action: Confirmable, onClick: () => void): HTMLButtonElement {
     const button = this.button(CONFIRM_TEXT[action][0], `${action}:${id}`, onClick);
-    button.addEventListener('blur', () => {
-      if (!this.rendering && this.armed?.id === id && this.armed.action === action) this.disarm();
-    });
+    if (action === 'delete') {
+      button.addEventListener('blur', () => {
+        if (!this.rendering && this.armed?.id === id && this.armed.action === action) this.disarm();
+      });
+    }
     this.armButtons.set(`${action}:${id}`, button);
     this.labelArmable(id, action);
     return button;
