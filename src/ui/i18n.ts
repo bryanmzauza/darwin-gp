@@ -153,8 +153,8 @@ export const pt = {
   // My drivers: champions saved in this browser, their times checked on every circuit
   'pilots.heading': 'Meus pilotos',
   'pilots.save': 'Salvar piloto',
-  'pilots.saveWait': 'Espere a primeira geração terminar',
-  'pilots.saveDone': 'Este campeão já está salvo',
+  'pilots.saveWait': 'Espere a primeira geração terminar.',
+  'pilots.saveDone': 'Este campeão já está salvo.',
   'pilots.saved': 'Salvo: {name}.',
   'pilots.full': 'Limite de {n} pilotos: apague um para salvar outro.',
   'pilots.noStorage': 'Este navegador não deixa a página guardar dados: os pilotos somem ao fechar a página.',
@@ -175,6 +175,7 @@ export const pt = {
   'pilots.deleteConfirm': 'Apagar mesmo?',
   'pilots.watch': 'Assistir',
   'pilots.trainFrom': 'Treinar a partir deste',
+  'pilots.trainFromConfirm': 'Perder o campeão atual?',
   'pilots.ancestor': 'Descende de {name}',
 
   // Side panels
@@ -474,8 +475,8 @@ export const en: Record<TextKey, string> = {
   // My drivers: champions saved in this browser, their times checked on every circuit
   'pilots.heading': 'My drivers',
   'pilots.save': 'Save driver',
-  'pilots.saveWait': 'Wait for the first generation to end',
-  'pilots.saveDone': 'This champion is saved already',
+  'pilots.saveWait': 'Wait for the first generation to end.',
+  'pilots.saveDone': 'This champion is saved already.',
   'pilots.saved': 'Saved: {name}.',
   'pilots.full': 'Limit of {n} drivers: delete one to save another.',
   'pilots.noStorage': 'This browser does not let the page keep data: the drivers are lost when the page closes.',
@@ -496,6 +497,7 @@ export const en: Record<TextKey, string> = {
   'pilots.deleteConfirm': 'Really delete?',
   'pilots.watch': 'Watch',
   'pilots.trainFrom': 'Train from this one',
+  'pilots.trainFromConfirm': 'Lose the current champion?',
   'pilots.ancestor': 'Descends from {name}',
 
   // Side panels

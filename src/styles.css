@@ -989,8 +989,8 @@ button[aria-pressed='true'] {
   font-size: 14px;
 }
 
-/* Armed for a second click: the colour says this one deletes. */
-.pilot-delete.armed {
+/* Armed for a second click: the colour says this one deletes, or drops the champion. */
+.pilot-actions .armed {
   border-color: var(--red);
   color: var(--red);
 }

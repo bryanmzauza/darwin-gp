@@ -39,8 +39,15 @@ const SAVE_REASONS: Record<Exclude<SaveState, 'ready'>, { key: TextKey; params: 
   full: { key: 'pilots.full', params: { n: MAX_PILOTS } },
 };
 
-/** How long a first click on Delete waits for the second one, ms. */
-const DELETE_CONFIRM_MS = 4000;
+/** How long a first click on Delete, or on a Train-from that would lose the champion, waits for the second one, ms. */
+const CONFIRM_MS = 4000;
+
+/** The buttons a first click arms: their text, and what they say while armed. */
+type Confirmable = 'delete' | 'trainFrom';
+const CONFIRM_TEXT: Record<Confirmable, readonly [TextKey, TextKey]> = {
+  delete: ['pilots.delete', 'pilots.deleteConfirm'],
+  trainFrom: ['pilots.trainFrom', 'pilots.trainFromConfirm'],
+};
 
 /** Only one row is renamed at a time, so its hint can have a fixed id. */
 const NAME_HINT_ID = 'pilot-name-hint';
@@ -79,14 +86,14 @@ export class PilotsPanel {
   private readonly checked = new Map<string, number>();
   /** The rename in progress: its driver, what has been typed, and whether a save was refused. */
   private editing: { id: string; value: string; refused: boolean } | null = null;
-  /** The driver whose Delete was clicked once, and the timer that disarms it. */
-  private armed: { id: string; timer: number } | null = null;
+  /** The driver whose Delete or Train-from was clicked once, and the timer that disarms it. */
+  private armed: { id: string; action: Confirmable; timer: number } | null = null;
   /** Set while the list is rebuilt: the buttons taken out are not losing the focus to the visitor. */
   private rendering = false;
-  /** The rows on screen: each driver's line of times, its checked times and its Delete button. */
+  /** The rows on screen: each driver's line of times, its checked times and the buttons that arm, by control key. */
   private timeLines = new Map<string, HTMLElement>();
   private timeBoxes = new Map<string, HTMLDetailsElement>();
-  private deleteButtons = new Map<string, HTMLButtonElement>();
+  private armButtons = new Map<string, HTMLButtonElement>();
 
   constructor(
     section: HTMLElement,
@@ -105,6 +112,8 @@ export class PilotsPanel {
         this.actions.save();
         return;
       }
+      // A second click right after a save: "Salvo: <name>." already says why, and stays.
+      if (this.saveState === 'done' && this.message?.key === 'pilots.saved') return;
       // A title is never seen on a touch screen: the note says why the click did nothing.
       this.message = SAVE_REASONS[this.saveState];
       this.showNote();
@@ -125,6 +134,12 @@ export class PilotsPanel {
   }
 
   setSaveState(state: SaveState): void {
+    // A reason given for another state no longer holds ("wait" once the generation has ended).
+    const reason = state === 'ready' ? null : SAVE_REASONS[state];
+    if (this.message && this.message !== reason && Object.values(SAVE_REASONS).includes(this.message)) {
+      this.message = null;
+      this.showNote();
+    }
     this.saveState = state;
     this.showSaveState();
   }
@@ -188,7 +203,7 @@ export class PilotsPanel {
 
     this.timeLines = new Map();
     this.timeBoxes = new Map();
-    this.deleteButtons = new Map();
+    this.armButtons = new Map();
     this.rendering = true;
     try {
       this.list.replaceChildren(
@@ -277,34 +292,50 @@ export class PilotsPanel {
           this.disarm();
           this.actions.watch(pilot);
         }),
-        this.button('pilots.trainFrom', `trainFrom:${pilot.id}`, () => {
-          this.disarm();
-          this.actions.trainFrom(pilot);
-        }),
+        this.armable(pilot.id, 'trainFrom', () => this.trainFrom(pilot)),
         this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)),
       );
     }
-    const remove = this.button('pilots.delete', `delete:${pilot.id}`, () => this.remove(pilot.id));
+    const remove = this.armable(pilot.id, 'delete', () => this.remove(pilot.id));
     remove.classList.add('pilot-delete');
-    remove.addEventListener('blur', () => {
-      if (!this.rendering && this.armed?.id === pilot.id) this.disarm();
-    });
-    this.deleteButtons.set(pilot.id, remove);
-    this.labelDelete(pilot.id);
     row.append(remove);
     return row;
   }
 
-  // ---------- Delete: a first click arms the button for a few seconds, a second one deletes ----------
+  // ---------- Delete, and Train-from while the champion is not saved: a first click arms the button
+  // for a few seconds, a second one acts ----------
+
+  /** A button that a first click may arm: it disarms when it loses the focus, as when its timer ends. */
+  private armable(id: string, action: Confirmable, onClick: () => void): HTMLButtonElement {
+    const button = this.button(CONFIRM_TEXT[action][0], `${action}:${id}`, onClick);
+    button.addEventListener('blur', () => {
+      if (!this.rendering && this.armed?.id === id && this.armed.action === action) this.disarm();
+    });
+    this.armButtons.set(`${action}:${id}`, button);
+    this.labelArmable(id, action);
+    return button;
+  }
+
+  /** True on the second click; the first one arms the button and says what a second one would do. */
+  private confirmed(id: string, action: Confirmable): boolean {
+    const second = this.armed?.id === id && this.armed.action === action;
+    this.disarm();
+    if (second) return true;
+    this.armed = { id, action, timer: window.setTimeout(() => this.disarm(), CONFIRM_MS) };
+    this.labelArmable(id, action);
+    return false;
+  }
+
+  /** Training from a driver drops the training's champion: when it is not saved, that takes a second click. */
+  private trainFrom(pilot: SavedPilot): void {
+    const unsaved = this.saveState === 'ready' || this.saveState === 'full';
+    if (unsaved && !this.confirmed(pilot.id, 'trainFrom')) return;
+    this.disarm();
+    this.actions.trainFrom(pilot);
+  }
 
   private remove(id: string): void {
-    if (this.armed?.id !== id) {
-      this.disarm();
-      this.armed = { id, timer: window.setTimeout(() => this.disarm(), DELETE_CONFIRM_MS) };
-      this.labelDelete(id);
-      return;
-    }
-    this.disarm();
+    if (!this.confirmed(id, 'delete')) return;
     this.store.remove(id);
     // A driver deleted while it is checked must not come back with its times.
     this.checks.cancel(id);
@@ -316,22 +347,22 @@ export class PilotsPanel {
   }
 
   /**
-   * Back to a plain Delete. Written in place, not by a render: a render on the way to another
+   * Back to the plain button. Written in place, not by a render: a render on the way to another
    * button would replace that button between the press and the release, and lose the click.
    */
   private disarm(): void {
     if (!this.armed) return;
-    const { id, timer } = this.armed;
+    const { id, action, timer } = this.armed;
     window.clearTimeout(timer);
     this.armed = null;
-    this.labelDelete(id);
+    this.labelArmable(id, action);
   }
 
-  private labelDelete(id: string): void {
-    const button = this.deleteButtons.get(id);
+  private labelArmable(id: string, action: Confirmable): void {
+    const button = this.armButtons.get(`${action}:${id}`);
     if (!button) return;
-    const armed = this.armed?.id === id;
-    button.textContent = t(armed ? 'pilots.deleteConfirm' : 'pilots.delete');
+    const armed = this.armed?.id === id && this.armed.action === action;
+    button.textContent = t(CONFIRM_TEXT[action][armed ? 1 : 0]);
     button.classList.toggle('armed', armed);
   }
 
