@@ -106,9 +106,9 @@ export class NetworkView {
 
   /**
    * `title` names whose brain it is: the leader's, a car picked in the timing tower, or a saved
-   * driver being watched.
+   * driver being watched. `driver` is that saved driver's name, shown in place of the car's number.
    */
-  draw(car: Car, shape: NetShape, title: TextKey): void {
+  draw(car: Car, shape: NetShape, title: TextKey, driver?: string): void {
     const { ctx, width, height } = prepare(this.canvas);
     const s = this.shape;
     if (width !== this.width || height !== this.height || !s || s.inputs !== shape.inputs || s.hidden !== shape.hidden || s.outputs !== shape.outputs) {
@@ -123,14 +123,20 @@ export class NetworkView {
     ctx.textAlign = 'left';
     ctx.font = `600 11px ${FONT}`;
     ctx.fillStyle = colors.dim;
-    ctx.fillText(t(title), pad, 22);
-    const name = t('net.car', { n: car.id + 1 });
+    const heading = t(title);
+    ctx.fillText(heading, pad, 22);
+    const titleEnd = pad + ctx.measureText(heading).width;
+    const name = driver ?? t('net.car', { n: car.id + 1 });
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'right';
     ctx.fillStyle = colors.paper;
-    ctx.fillText(name, width - pad, 22);
+    // A driver's name runs up to NAME_MAX characters: it is squeezed into what the title and the
+    // colour chip leave, rather than drawn over the title. A car's number always fits.
+    const room = Math.max(1, width - pad - 18 - 12 - titleEnd);
+    const nameWidth = Math.min(ctx.measureText(name).width, room);
+    ctx.fillText(name, width - pad, 22, room);
     const livery = liveryColors(car.id);
-    const chipX = width - pad - ctx.measureText(name).width - 18;
+    const chipX = width - pad - nameWidth - 18;
     ctx.fillStyle = livery.primary;
     ctx.fillRect(chipX, 11, 11, 13);
     ctx.fillStyle = livery.secondary;

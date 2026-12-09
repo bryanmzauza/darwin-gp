@@ -40,7 +40,7 @@ export class TimeChecks {
 
   /**
    * Puts a driver at the back of the queue, unless it is waiting already. The genome is copied: the
-   * caller may hand in the champion's, which the optimiser reuses for the next generation.
+   * queue races its own weights, whatever the caller does later with the array it handed in.
    */
   enqueue(id: string, genome: Float32Array): void {
     if (this.queue.some((job) => job.id === id)) return;

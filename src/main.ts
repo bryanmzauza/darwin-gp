@@ -270,7 +270,9 @@ population.value = String(trainer.popSize);
 
 /**
  * The saved driver this training started from, written into every driver saved from it. Only a
- * start from zero clears it: another circuit or algorithm goes on from the same driver.
+ * start from zero clears it: another circuit or algorithm goes on from the same driver. Its name
+ * follows the driver's renames while it is in the list (`refreshLineage`), so that once deleted it
+ * still goes by its last one.
  */
 let lineage: { id: string; name: string } | null = null;
 
@@ -305,6 +307,9 @@ function trainFrom(pilot: SavedPilot): void {
   // After the log is cleared: this is the new training's first entry.
   log('log.trainFrom', { name: pilot.name });
   lineage = { id: pilot.id, name: pilot.name };
+  // Below 1200 px the list of drivers lies far under the view: the view, where the new training
+  // races, comes into sight.
+  if (narrow.matches) scrollToSight(trackWrap, 'nearest');
 }
 
 population.addEventListener('change', restart);
@@ -912,7 +917,10 @@ const timeChecks = new TimeChecks(cfg, {
 });
 const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, {
   save: savePilot,
-  changed: refreshSaveState,
+  changed: () => {
+    refreshLineage();
+    refreshSaveState();
+  },
   watch: startWatching,
   trainFrom,
 });
@@ -936,9 +944,8 @@ function savePilot(): void {
     generation: champion.generation,
     savedAt: new Date().toISOString(),
   };
-  const ancestor = lineage;
-  // By the name it has now, if it was renamed since the training started from it.
-  if (ancestor) pilot.ancestor = { id: ancestor.id, name: saved.find((other) => other.id === ancestor.id)?.name ?? ancestor.name };
+  // By its last name, which `lineage` follows: the one it has now, or the one it had when deleted.
+  if (lineage) pilot.ancestor = { id: lineage.id, name: lineage.name };
   const outcome = pilotStore.add(pilot);
   pilotsPanel.notice(outcome, pilot.name);
   if (outcome !== 'full') timeChecks.enqueue(pilot.id, champion.genome);
@@ -959,6 +966,17 @@ function refreshSaveState(): void {
   else pilotsPanel.setSaveState(pilots.length >= MAX_PILOTS ? 'full' : 'ready');
 }
 
+/**
+ * The list changed, here or in another tab: the training's ancestor takes the name it has now,
+ * while it is still listed. Once deleted it keeps the last one seen.
+ */
+function refreshLineage(): void {
+  const ancestor = lineage;
+  if (!ancestor) return;
+  const listed = pilotStore.list().find((pilot) => pilot.id === ancestor.id);
+  if (listed) ancestor.name = listed.name;
+}
+
 /** Puts in the queue every driver that can race here and has no times yet. */
 function queueUnchecked(): void {
   for (const pilot of pilotStore.list()) {
@@ -972,6 +990,7 @@ function queueUnchecked(): void {
 window.addEventListener('storage', (event) => {
   if (event.key !== PILOTS_KEY && event.key !== null) return;
   queueUnchecked();
+  refreshLineage();
   pilotsPanel.render();
   refreshSaveState();
 });
@@ -1085,7 +1104,8 @@ function frame(): void {
   }
   if (!networkFolded) {
     try {
-      networkView.draw(focus, shown.shape, watching ? 'net.titleWatched' : followed ? 'net.titleFollowed' : 'net.title');
+      // A watched driver goes by its name here too, as in the tower and the banner.
+      networkView.draw(focus, shown.shape, watching ? 'net.titleWatched' : followed ? 'net.titleFollowed' : 'net.title', watching?.label);
     } catch (error) {
       report('network', error);
     }

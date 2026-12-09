@@ -28,9 +28,16 @@ export interface PilotActions {
 
 /**
  * The Save button: no champion yet, its champion already in the list, the list full, or ready.
- * Only `ready` saves; the others say why in the button's title.
+ * Only `ready` saves; the others say why in the button's title, and in the note when clicked.
  */
 export type SaveState = 'wait' | 'ready' | 'done' | 'full';
+
+/** Why the Save button does nothing, by state, as the note and the button's title say it. */
+const SAVE_REASONS: Record<Exclude<SaveState, 'ready'>, { key: TextKey; params: Record<string, string | number> }> = {
+  wait: { key: 'pilots.saveWait', params: {} },
+  done: { key: 'pilots.saveDone', params: {} },
+  full: { key: 'pilots.full', params: { n: MAX_PILOTS } },
+};
 
 /** How long a first click on Delete waits for the second one, ms. */
 const DELETE_CONFIRM_MS = 4000;
@@ -60,7 +67,11 @@ export class PilotsPanel {
   private readonly poles = poleTimes();
 
   private saveState: SaveState = 'wait';
-  /** The last notice of a save, as a key, so that a language switch writes it again. */
+  /**
+   * The last notice of a save, or of a click on Save that could not save, as a key, so that a
+   * language switch writes it again. Renaming or deleting a driver clears it: it would speak of an
+   * old name, or of a full list.
+   */
   private message: { key: TextKey; params: Record<string, string | number> } | null = null;
   /** Set once storage has refused a write: from then on the note says so, for the rest of the visit. */
   private storageLost = false;
@@ -90,7 +101,13 @@ export class PilotsPanel {
     // The list takes the focus when the control that had it goes away with its row.
     this.list.tabIndex = -1;
     this.saveButton.addEventListener('click', () => {
-      if (this.saveState === 'ready') this.actions.save();
+      if (this.saveState === 'ready') {
+        this.actions.save();
+        return;
+      }
+      // A title is never seen on a touch screen: the note says why the click did nothing.
+      this.message = SAVE_REASONS[this.saveState];
+      this.showNote();
     });
     this.showSaveState();
   }
@@ -120,7 +137,7 @@ export class PilotsPanel {
     } else if (outcome === 'saved') {
       this.message = { key: 'pilots.saved', params: { name } };
     } else {
-      this.message = { key: 'pilots.full', params: { n: MAX_PILOTS } };
+      this.message = SAVE_REASONS.full;
     }
     this.showNote();
   }
@@ -128,12 +145,10 @@ export class PilotsPanel {
   private showSaveState(): void {
     const state = this.saveState;
     // aria-disabled rather than disabled: the button keeps the focus it had (it was just clicked,
-    // and saving makes it `done`) and can still be reached to read why it does nothing.
+    // and saving makes it `done`) and can still be reached, and clicked, to learn why it does nothing.
     this.saveButton.setAttribute('aria-disabled', String(state !== 'ready'));
-    const title =
-      state === 'wait' ? t('pilots.saveWait') : state === 'done' ? t('pilots.saveDone') : state === 'full' ? t('pilots.full', { n: MAX_PILOTS }) : '';
-    if (title) this.saveButton.title = title;
-    else this.saveButton.removeAttribute('title');
+    if (state === 'ready') this.saveButton.removeAttribute('title');
+    else this.saveButton.title = t(SAVE_REASONS[state].key, SAVE_REASONS[state].params);
   }
 
   /** The storage notice first, once, then the last save's notice. */
@@ -294,6 +309,8 @@ export class PilotsPanel {
     // A driver deleted while it is checked must not come back with its times.
     this.checks.cancel(id);
     this.checked.delete(id);
+    // The last save's notice may name this driver, or a list that is full no longer; the storage notice stays.
+    this.message = null;
     this.draw();
     this.actions.changed();
   }
@@ -377,6 +394,8 @@ export class PilotsPanel {
     }
     this.editing = null;
     this.store.update(id, { name });
+    // The last save's notice may name this driver by its old name; the storage notice stays.
+    this.message = null;
     this.draw(`rename:${id}`);
     this.actions.changed();
   }

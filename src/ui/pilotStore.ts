@@ -19,7 +19,10 @@ import { readItem, writeItem } from './storage';
 /** The format is in the key, so a later one can sit beside this one instead of misreading it. */
 export const PILOTS_KEY = 'darwin-gp:pilotos:v1';
 
-/** A driver takes about 2 kB, mostly its genome: 50 of them stay far inside any storage quota. */
+/**
+ * A driver takes about 3 kB once its times are checked, more than half of it its genome: 50 of
+ * them, some 150 kB, stay far inside any storage quota.
+ */
 export const MAX_PILOTS = 50;
 
 export interface SavedPilot {

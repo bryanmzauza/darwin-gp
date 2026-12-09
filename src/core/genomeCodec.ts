@@ -26,7 +26,8 @@ export function encodeGenome(genome: Float32Array): string {
 /**
  * The genome of `expectedLength` weights written in `text`, or null if the text is not base64, holds
  * another number of weights, or any weight is not a finite number within ±GENOME_LIMIT. Stored text
- * may come from an older brain, another tab or a hand edit, and the race must never see such a genome.
+ * may come from another tab or a hand edit, and the race must never see such a genome. Which brain
+ * the weights were trained for is not checked here: that is the version stored beside them.
  */
 export function decodeGenome(text: string, expectedLength: number): Float32Array | null {
   // Both checks come before atob, which throws on what it cannot read: the pattern alone still lets
