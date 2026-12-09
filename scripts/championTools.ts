@@ -4,7 +4,7 @@
  */
 // Only the type comes from the file this one writes, so this one loads even before that file exists.
 import type { ChampionEntry } from '../src/core/champions';
-import { CHECK_TRACK_IDS, type CircuitResult } from '../src/core/evaluation';
+import { CHECK_TRACK_IDS, compareOverall, overallOf, poleTimes, type CircuitResult } from '../src/core/evaluation';
 
 /**
  * How every shipped champion is trained, so that its seed and its generation are all it takes to
@@ -95,4 +95,77 @@ export function pickFastest(candidates: readonly (Candidate | null)[]): Candidat
     }
   }
   return best;
+}
+
+/** How many of the real circuits a universal driver must complete to ship, its unseen one included. */
+export const UNIVERSAL_MIN_COMPLETED = 8;
+
+/** Procedural tracks no driver trains on, which a universal driver is checked on too. */
+export const DRAWN_CHECK_IDS: readonly string[] = Array.from({ length: 20 }, (_, i) => `seed-${i + 1}`);
+
+/**
+ * Each car's score over several circuits: one list of scores per circuit, a score per car. Floating
+ * point addition depends on its order, so the sum goes circuit by circuit in the order given, never
+ * in the order the workers answer in.
+ */
+export function sumScores(perCircuit: readonly (readonly number[])[]): number[] {
+  const sums = new Array<number>(perCircuit[0]?.length ?? 0).fill(0);
+  for (const scores of perCircuit) {
+    for (let car = 0; car < sums.length; car++) sums[car] += scores[car];
+  }
+  return sums;
+}
+
+/** A universal driver met during training, with its checked results on the circuits it trained on. */
+export interface UniversalCandidate {
+  genome: Float32Array;
+  generation: number;
+  results: CircuitResult[];
+}
+
+/**
+ * The candidate that does best on the circuits it trained on: compareOverall, then the later
+ * generation on a tie, whatever order the candidates come in. A result on `holdout` is dropped even
+ * if one is given, so the circuit kept for the test never sways which driver takes it.
+ */
+export function pickUniversal(candidates: readonly UniversalCandidate[], holdout: string): UniversalCandidate {
+  if (candidates.length === 0) throw new Error('no universal candidate to pick from');
+  const poles = poleTimes();
+  const overall = (candidate: UniversalCandidate) => overallOf(candidate.results.filter((result) => result.trackId !== holdout), poles);
+  let best = candidates[0];
+  let bestOverall = overall(best);
+  for (const candidate of candidates.slice(1)) {
+    const candidateOverall = overall(candidate);
+    const order = compareOverall(candidateOverall, bestOverall);
+    if (order < 0 || (order === 0 && candidate.generation > best.generation)) {
+      best = candidate;
+      bestOverall = candidateOverall;
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether a universal driver may ship, given its results on all the real circuits: it completes at
+ * least UNIVERSAL_MIN_COMPLETED of them, and the one it never trained on is among them.
+ */
+export function passesUniversal(results: readonly CircuitResult[], holdout: string): boolean {
+  const completed = results.filter((result) => result.completed);
+  return completed.length >= UNIVERSAL_MIN_COMPLETED && completed.some((result) => result.trackId === holdout);
+}
+
+/** A universal driver checked on every real circuit, and how many of DRAWN_CHECK_IDS it completed. */
+export interface UniversalReport {
+  results: CircuitResult[];
+  drawnCompleted: number;
+}
+
+/**
+ * Order of universal drivers, for Array.prototype.sort: more drawn tracks completed first, since
+ * no driver ever saw those, then compareOverall over the real circuits.
+ */
+export function compareUniversal(a: UniversalReport, b: UniversalReport): number {
+  if (a.drawnCompleted !== b.drawnCompleted) return b.drawnCompleted - a.drawnCompleted;
+  const poles = poleTimes();
+  return compareOverall(overallOf(a.results, poles), overallOf(b.results, poles));
 }
