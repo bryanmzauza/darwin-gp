@@ -30,7 +30,8 @@ export interface PilotRecord extends RankedEntry {
 
 /** Another format gets another number, so that this server refuses it rather than misreading it. */
 const FORMAT = 1;
-const FILE_NAME = 'ranking.json';
+/** The file in the data folder. */
+export const FILE_NAME = 'ranking.json';
 
 interface DataFile {
   format: typeof FORMAT;
