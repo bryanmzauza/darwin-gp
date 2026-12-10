@@ -1,3 +1,4 @@
+import { CHAMPIONS } from './core/champions';
 import { defaultConfig } from './core/config';
 import { encodeGenome } from './core/genomeCodec';
 import { ghostPose, type GhostPose } from './core/ghost';
@@ -10,6 +11,7 @@ import { Trainer, type GenerationRecord } from './core/trainer';
 import { BRAIN_VERSION } from './core/version';
 import { algorithms, type AlgorithmId } from './evolution';
 import { decimal, formatLap, liveryColors } from './ui/canvas';
+import { pickChampion, type ChampionPick } from './ui/championChoice';
 import { CircuitPanel } from './ui/circuitPanel';
 import { CrashMarks } from './ui/crashMarks';
 import { resolveFocus, type Followed } from './ui/focus';
@@ -239,11 +241,32 @@ const circuitPanel = new CircuitPanel(
   $<HTMLDivElement>('circuit-card'),
   (track) => changeTrack(track),
 );
+const watchChampionButton = $<HTMLButtonElement>('watch-champion');
+
+/** The champion that ships for the circuit on screen: its own on a real circuit, the universal driver on a drawn track. */
+function championOnScreen(): ChampionPick | null {
+  return pickChampion(trainer.track, CHAMPIONS, cfg);
+}
+
+/** The circuit card and the champion's button, for the circuit on screen and `champion`, the one that ships for it. */
+function showCircuit(champion: ChampionPick | null): void {
+  circuitPanel.show(tracks, trainer.track, champion);
+  // The key travels with the circuit, so a language switch keeps the right words on the button.
+  const key: TextKey = trainer.track.info ? 'circuit.watchChampion' : 'circuit.watchUniversal';
+  watchChampionButton.dataset.i18n = key;
+  watchChampionButton.textContent = t(key);
+  watchChampionButton.hidden = !champion;
+}
 
 function changeTrack(track: Track): void {
   trainer.setTrack(track);
-  // A watched driver goes along, from the line: it always races on the circuit on screen.
-  watching?.setTrack(track);
+  const champion = championOnScreen();
+  // A watched driver goes along, from the line: it always races on the circuit on screen. A
+  // champion belongs to its circuit, though: the new circuit's own takes its place, from the line,
+  // and the training comes back where none ships.
+  if (!watchingChampion) watching?.setTrack(track);
+  else if (champion) watchGenome(champion.genome, watchedName());
+  else stopWatching();
   renderer.setTrack(track);
   if (!glLost) renderer3d?.setTrack(track);
   telemetry.clear();
@@ -252,7 +275,7 @@ function changeTrack(track: Track): void {
   const learned = trainer.history.length > 0;
   milestones = { halfLap: false, firstLap: false, fullRace: false, lapRecord: Infinity };
   log(learned ? 'log.trackLearned' : 'log.track', { name: () => trackName(track) });
-  circuitPanel.show(tracks, track);
+  showCircuit(champion);
   // A new circuit has no champion yet: nothing to save until a generation ends there.
   refreshSaveState();
 }
@@ -262,7 +285,8 @@ $('new-track').addEventListener('click', () => {
   if (!tracks.some((known) => known.id === track.id)) tracks.push(track);
   changeTrack(track);
 });
-circuitPanel.show(tracks, trainer.track);
+watchChampionButton.addEventListener('click', watchChampion);
+showCircuit(championOnScreen());
 
 const population = $<HTMLSelectElement>('population');
 // Some browsers restore a form control's value on reload; the trainer is what decides.
@@ -405,6 +429,8 @@ canvas3d.addEventListener('webglcontextlost', () => {
 let followed: Followed | null = null;
 /** The saved driver racing alone on screen in the training's place; the training waits meanwhile. */
 let watching: WatchRun | null = null;
+/** Set while `watching` is the champion that ships for the circuit on screen rather than a saved driver. */
+let watchingChampion = false;
 const watchBanner = $('watch-banner');
 const watchLabel = $('watch-label');
 const followBadge = $<HTMLButtonElement>('follow-badge');
@@ -449,14 +475,30 @@ function focusCar(): Car {
 }
 
 /**
+ * The watched driver's name. A champion is named for the circuit on screen, in the page's language
+ * now; a saved driver keeps the name it had when the watching began.
+ */
+function watchedName(): string {
+  if (watchingChampion) return trainer.track.info ? t('champion.name', { track: trackName(trainer.track) }) : t('champion.universal');
+  return watching?.label ?? '';
+}
+
+/** Whose brain the network shows: the leader's, a followed car's, a saved driver's or a champion's. */
+function networkTitle(): TextKey {
+  if (watchingChampion) return trainer.track.info ? 'net.titleChampion' : 'net.titleUniversal';
+  if (watching) return 'net.titleWatched';
+  return followed ? 'net.titleFollowed' : 'net.title';
+}
+
+/**
  * The texts that name the car in focus: the banner of a watched driver, the follow badge, the
  * points heading, and the accessible names of the network and the telemetry. They carry the car's
  * number or the driver's name, so `applyDom` cannot fill them.
  */
 function showFocus(): void {
   const n = followed ? followed.carId + 1 : 0;
-  // From storage, so it only ever goes in as text.
-  const name = watching?.label ?? '';
+  // A saved driver's name comes from storage, so it only ever goes in as text.
+  const name = watchedName();
   watchBanner.hidden = !watching;
   watchLabel.textContent = watching ? t('watch.banner', { name }) : '';
   // Nothing is followed while a driver is watched: the badge stays hidden.
@@ -473,26 +515,43 @@ function showFocus(): void {
   dashPanel.setAttribute('aria-label', t(dash, { n, name }));
 }
 
-/** Puts a saved driver alone on the circuit on screen, from the line; the training waits where it is. */
-function startWatching(pilot: SavedPilot): void {
-  const genome = pilotGenome(pilot, cfg);
-  if (!genome) return;
+/** Puts `genome` alone on the circuit on screen, from the line; the training waits where it is. */
+function watchGenome(genome: Float32Array, label: string): void {
   follow(null);
-  watching = new WatchRun(genome, pilot.name, trainer.track, cfg);
+  watching = new WatchRun(genome, label, trainer.track, cfg);
   // The traces on screen were another car's, and the camera cuts to this one.
   telemetry.clear();
   renderer3d?.resetCamera();
   showFocus();
-  // Below 1200 px the list of drivers lies far under the view: the view comes into sight.
-  if (narrow.matches) scrollToSight(trackWrap, 'nearest');
   resetTower();
   refreshReadouts();
+}
+
+/** Puts a saved driver alone on the circuit on screen, from the line; the training waits where it is. */
+function startWatching(pilot: SavedPilot): void {
+  const genome = pilotGenome(pilot, cfg);
+  if (!genome) return;
+  watchingChampion = false;
+  watchGenome(genome, pilot.name);
+  // Below 1200 px the list of drivers lies far under the view: the view comes into sight.
+  if (narrow.matches) scrollToSight(trackWrap, 'nearest');
+}
+
+/** Puts the champion that ships for the circuit on screen alone on it, the way a saved driver is watched. */
+function watchChampion(): void {
+  const champion = championOnScreen();
+  if (!champion) return;
+  watchingChampion = true;
+  watchGenome(champion.genome, watchedName());
+  // Below 1200 px the circuit card lies under the view: the view comes into sight.
+  if (narrow.matches) scrollToSight(trackWrap, 'nearest');
 }
 
 /** Back to the training, where it was left. */
 function stopWatching(): void {
   if (!watching) return;
   watching = null;
+  watchingChampion = false;
   telemetry.clear();
   renderer3d?.resetCamera();
   showFocus();
@@ -608,8 +667,8 @@ function refreshReadouts(): void {
       row.id = car.id;
       const livery = liveryColors(car.id);
       row.livery.style.background = `linear-gradient(${livery.primary} 62%, ${livery.secondary} 62%)`;
-      // A saved driver goes by its name, the training's cars by their number.
-      row.car.textContent = watching ? watching.label : t('tower.car', { n: car.id + 1 });
+      // A watched driver goes by its name, the training's cars by their number.
+      row.car.textContent = watching ? watchedName() : t('tower.car', { n: car.id + 1 });
     }
     row.state.textContent = t(`status.${car.status}`);
     if (i === 0) row.gap.textContent = t('tower.laps', { n: decimal(distance / episode.track.length, 2) });
@@ -1105,7 +1164,7 @@ function frame(): void {
   if (!networkFolded) {
     try {
       // A watched driver goes by its name here too, as in the tower and the banner.
-      networkView.draw(focus, shown.shape, watching ? 'net.titleWatched' : followed ? 'net.titleFollowed' : 'net.title', watching?.label);
+      networkView.draw(focus, shown.shape, networkTitle(), watching ? watchedName() : undefined);
     } catch (error) {
       report('network', error);
     }

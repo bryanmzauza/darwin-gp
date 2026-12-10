@@ -67,11 +67,16 @@ export const pt = {
   // Watching a saved driver, alone on the circuit, while the training waits
   'watch.banner': 'Assistindo: {name}',
   'watch.back': 'Voltar ao treino (Esc)',
+  // The shipped champion being watched, named for the circuit on screen
+  'champion.name': 'Campeão de {track}',
+  'champion.universal': 'Piloto universal',
 
   // Circuit chooser and card
   'circuit.heading': 'Circuito',
   'circuit.change': 'Trocar de circuito',
   'circuit.newTrack': 'Sortear pista',
+  'circuit.watchChampion': 'Assistir ao campeão',
+  'circuit.watchUniversal': 'Assistir ao piloto universal',
   'circuit.real': 'Circuitos reais',
   'circuit.drawn': 'Pistas sorteadas',
   'circuit.generated': 'Pista inventada pelo gerador: relevo, compensação e às vezes uma curva invertida.',
@@ -86,6 +91,7 @@ export const pt = {
   'circuit.anticlockwise': 'anti-horário',
   'circuit.width': 'Largura',
   'circuit.bestLap': 'Melhor volta dos pilotos',
+  'circuit.champion': 'Volta do campeão',
   'circuit.pole': 'Pole de referência (aprox.)',
   'circuit.noLapYet': 'Nenhum piloto completou uma volta ainda.',
   'circuit.slower': '{gap} s mais lenta que a pole (+{share}%)',
@@ -229,6 +235,8 @@ export const pt = {
   'net.title': 'REDE DO LÍDER',
   'net.titleFollowed': 'REDE DO CARRO SEGUIDO',
   'net.titleWatched': 'REDE DO PILOTO SALVO',
+  'net.titleChampion': 'REDE DO CAMPEÃO',
+  'net.titleUniversal': 'REDE DO PILOTO UNIVERSAL',
   'net.car': 'carro nº {n}',
   'net.group.vision': 'VISÃO',
   'net.group.position': 'POSIÇÃO',
@@ -389,11 +397,16 @@ export const en: Record<TextKey, string> = {
   // Watching a saved driver, alone on the circuit, while the training waits
   'watch.banner': 'Watching: {name}',
   'watch.back': 'Back to training (Esc)',
+  // The shipped champion being watched, named for the circuit on screen
+  'champion.name': '{track} champion',
+  'champion.universal': 'Universal driver',
 
   // Circuit chooser and card
   'circuit.heading': 'Circuit',
   'circuit.change': 'Change circuit',
   'circuit.newTrack': 'Random track',
+  'circuit.watchChampion': 'Watch the champion',
+  'circuit.watchUniversal': 'Watch the universal driver',
   'circuit.real': 'Real circuits',
   'circuit.drawn': 'Random tracks',
   'circuit.generated': 'A track made up by the generator: hills, banking and now and then an off-camber corner.',
@@ -408,6 +421,7 @@ export const en: Record<TextKey, string> = {
   'circuit.anticlockwise': 'anticlockwise',
   'circuit.width': 'Width',
   'circuit.bestLap': "Drivers' best lap",
+  'circuit.champion': "Champion's lap",
   'circuit.pole': 'Reference pole (approx.)',
   'circuit.noLapYet': 'No driver has completed a lap yet.',
   'circuit.slower': '{gap} s slower than pole (+{share}%)',
@@ -551,6 +565,8 @@ export const en: Record<TextKey, string> = {
   'net.title': "LEADER'S NETWORK",
   'net.titleFollowed': "FOLLOWED CAR'S NETWORK",
   'net.titleWatched': "SAVED DRIVER'S NETWORK",
+  'net.titleChampion': "CHAMPION'S NETWORK",
+  'net.titleUniversal': "UNIVERSAL DRIVER'S NETWORK",
   'net.car': 'car no. {n}',
   'net.group.vision': 'VISION',
   'net.group.position': 'POSITION',

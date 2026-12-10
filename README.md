@@ -13,12 +13,14 @@ Dá para trocar o algoritmo de aprendizado **no meio do treino** sem perder o qu
 ```bash
 npm install
 npm run dev              # abre a simulação em http://localhost:5173
-npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática, dos dois idiomas, da interface (carro em foco, atalhos, avisos, mini-gráfico, mapa de batidas, fantasma, linhas da rede, prévia do link, seed sorteada), dos pilotos salvos (pesos guardados em texto, nomes sorteados e digitados, tempos conferidos nos doze circuitos, lista guardada no navegador, fila das conferências, assistir a um piloto) e da corrida de ouro
+npm test                 # testes do núcleo, da física, dos circuitos, dos algoritmos, da matemática, dos dois idiomas, da interface (carro em foco, atalhos, avisos, mini-gráfico, mapa de batidas, fantasma, linhas da rede, prévia do link, seed sorteada), dos pilotos salvos (pesos guardados em texto, nomes sorteados e digitados, tempos conferidos nos doze circuitos, lista guardada no navegador, fila das conferências, assistir a um piloto), dos campeões (a volta gravada refeita bit a bit, o piloto universal, o campeão de cada pista) e da corrida de ouro
 npm run golden           # refaz a corrida de ouro e compara com a gravada, bit a bit
 npm run typecheck        # checagem de tipos
 npm run build            # versão estática em dist/
 npm run reference        # piloto de referência: uma volta em cada circuito, comparada com a pole
 npm run bench            # comparação dos algoritmos em várias seeds, sem interface
+npm run champions        # treina de novo o campeão de cada circuito e o grava em src/core/champions.ts
+npm run universal        # treina de novo o piloto universal, com um circuito de fora do treino (--holdout)
 npm run import:circuits  # baixa as fontes e refaz os dados dos circuitos (os prontos já estão no repositório)
 ```
 
@@ -55,7 +57,7 @@ Exemplo: `?track=spa&algo=es&speed=max&view=onboard`. Um valor que a página nã
   - os quatro pneus vistos de cima, coloridos pela temperatura, com carga e desgaste, e a temperatura dos discos de freio;
   - o círculo de forças G;
   - a altimetria da volta, com as zonas de DRS e a posição do carro.
-- **Circuito**, à direita: a escolha do circuito (com bandeira e extensão; as pistas sorteadas ficam em outro grupo) e um cartão com país, extensão, curvas, desnível, sentido, zonas de DRS e a melhor volta dos pilotos comparada com a pole de referência.
+- **Circuito**, à direita: a escolha do circuito (com bandeira e extensão; as pistas sorteadas ficam em outro grupo) e um cartão com país, extensão, curvas, desnível, sentido, zonas de DRS e a melhor volta dos pilotos comparada com a pole de referência, com a **Volta do campeão** entre as duas. **Assistir ao campeão**, ao lado de **Sortear pista**, põe sozinho na pista o campeão que vem com aquele circuito, como o **Assistir** de um piloto salvo: a faixa no alto da vista, a classificação, a rede, a telemetria e os pontos passam a ser dele, até **Voltar ao treino** (ou Esc). Numa pista sorteada o botão é **Assistir ao piloto universal**. Trocar de circuito assistindo ao campeão passa ao campeão do circuito novo, do zero (o universal numa pista sorteada).
 - **Meus pilotos**, à direita, depois dos controles. **Salvar piloto** guarda o campeão do treino (o carro de mais pontos desde que o treino começou neste circuito) com um nome sorteado, como "Falcão Ligeiro 17", e diz em que circuito, com que algoritmo e em que geração ele foi treinado. Depois de salvo, o piloto corre sozinho em cada um dos doze circuitos, um pouco a cada quadro, sem parar o treino; o tempo que conta é o da última volta, já lançada. A linha dele mostra em quantos circuitos ele completa a corrida e quanto ficou, em média, acima da pole, e **Tempos conferidos** abre a volta de cada circuito. **Assistir** põe o piloto sozinho na pista, no circuito atual e em qualquer câmera, com a rede e a telemetria dele, recomeçando a corrida a cada fim, e o treino espera parado até **Voltar ao treino** (ou Esc). **Treinar a partir deste** recomeça o treino na geração 1, com esse piloto como o primeiro carro na pista, e todo piloto salvo a partir daí, até **Recomeçar do zero** ou uma nova população, mostra "Descende de" e o nome do ancestral: o atual, ou o último que ele teve, se já foi apagado. Se o campeão do treino ainda não foi salvo, **Treinar a partir deste** pede um segundo clique, em **Perder o campeão atual?**, para confirmar. Cada piloto pode ser renomeado (de 3 a 24 caracteres: letras, números, espaços ou hífens) e apagado, com um segundo clique em **Apagar mesmo?** para confirmar. Os pilotos, até 50, ficam guardados só neste navegador, e outra aba da página vê na hora o que esta salva; num navegador que não deixa a página guardar dados, eles somem ao fechar a página. Um piloto de uma versão antiga do simulador continua na lista, mas não roda mais.
 - **Evolução por geração**, **classificação** (com as cores da pintura de cada carro; cada linha é clicável), **pontos do carro em foco** e **diário de bordo** com os marcos do treino.
 - **Avisos** no alto da vista: cada marco do diário (metade da volta, primeira volta, corrida completa, nova melhor volta) aparece também ali por 4 segundos, até três de cada vez, para ser visto sem descer até o diário.
@@ -318,6 +320,54 @@ npm run bench -- --timing --algorithms es
 
 O `--timing` treina a estratégia evolutiva em Interlagos até um carro completar a corrida e põe 60 cópias desse piloto para correr. Uma geração de 60 carros fazendo a corrida inteira (550,8 s de prova, porque o piloto ainda é lento) roda em **5,54 s** (mediana de cinco medições): 10,1 ms de cálculo por segundo de prova. Como o tempo depende de quanto a prova dura, é esse último número que serve para comparar.
 
+## Campeões e piloto universal
+
+Cada circuito real vem com um campeão já treinado, e as pistas sorteadas vêm com um piloto universal. A página continua abrindo no treino do zero: eles só correm quando alguém aperta **Assistir ao campeão** (ou **Assistir ao piloto universal**) no cartão do circuito. Todos ficam em `src/core/champions.ts`, um arquivo gerado pelos scripts abaixo.
+
+**Como os campeões são treinados.** `npm run champions` treina cada circuito do zero com a estratégia evolutiva (`es`), 60 carros por geração e 400 gerações, em quatro seeds (1 a 4). A pontuação do treino conta o ritmo da corrida inteira, com a largada parada, mas o tempo que vale é o da volta lançada, e o carro de mais pontos nem sempre é o de volta mais rápida. Por isso, a cada geração que traz um campeão novo, ele corre sozinho no circuito, do mesmo jeito que a página confere os tempos de um piloto salvo, e fica a volta conferida mais rápida entre as dos que completaram a corrida. Entre as quatro seeds, ganha de novo a volta mais rápida (no empate, a seed menor, depois a geração mais cedo). A seed e a geração bastam para treinar o mesmo piloto de novo, e um teste refaz a volta de cada campeão e a compara com a gravada, bit a bit.
+
+Os doze circuitos têm campeão. Os escolhidos vieram das gerações 368 a 400, quase no fim do treino: os pilotos ainda estavam melhorando.
+
+| Circuito | Volta do campeão | Pole de referência | Diferença |
+|---|---|---|---|
+| Interlagos | 80.800 s | 70.000 s | +15.4% |
+| Monza | 86.567 s | 79.000 s | +9.6% |
+| Spa-Francorchamps | 121.367 s | 101.000 s | +20.2% |
+| Silverstone | 103.850 s | 85.000 s | +22.2% |
+| Mônaco | 85.633 s | 70.000 s | +22.3% |
+| Spielberg | 72.733 s | 64.000 s | +13.6% |
+| Zandvoort | 81.833 s | 69.000 s | +18.6% |
+| Circuito das Américas | 112.550 s | 92.000 s | +22.3% |
+| Barcelona | 83.517 s | 71.000 s | +17.6% |
+| Hungaroring | 91.100 s | 75.000 s | +21.5% |
+| Ímola | 87.900 s | 75.000 s | +17.2% |
+| Bahrein | 98.833 s | 90.000 s | +9.8% |
+
+Os campeões ficam de 9,6% (Monza) a 22,3% (Mônaco e Circuito das Américas) acima da pole. Em Spielberg e no Bahrein eles já são mais rápidos que o piloto de referência (72,7 s contra 72,9 s, e 98,8 s contra 99,3 s), só com os sensores.
+
+**O piloto universal.** `npm run universal -- --holdout <circuito>` treina um piloto só em onze circuitos e deixa o décimo segundo de fora: ele só vê esse circuito na conferência. O treino também é da estratégia evolutiva com 60 carros, por 300 gerações, na seed 1. A cada geração, os mesmos 60 pilotos correm em cada um dos onze circuitos, e a pontuação de cada um é a soma das onze. Cada nova melhor soma vira candidato. No fim, cada candidato corre sozinho nos onze, e fica o melhor ali (mais circuitos completados, depois a menor diferença média para a pole), sem olhar o circuito de fora. O escolhido é conferido então nos doze circuitos e em 20 pistas sorteadas (`seed-1` a `seed-20`) em que nenhum treino correu. Ele só entra no arquivo se completar pelo menos 8 dos 12 circuitos, o de fora incluído, e se for melhor que o universal já gravado: mais pistas sorteadas completadas, depois o resultado nos doze.
+
+Foram três rodadas, cada uma com um circuito de fora. A diferença para a pole é a média dos circuitos completados:
+
+| Fora do treino | Circuitos completados | O de fora | Pistas sorteadas | Acima da pole, em média | Entrou |
+|---|---|---|---|---|---|
+| Mônaco | 11 de 12 | não completou | 20 de 20 | 61.7% | não |
+| Spa-Francorchamps | 11 de 12 | não completou | 18 de 20 | 47.5% | não |
+| Interlagos | 12 de 12 | completou, em 94.617 s (+35.2% sobre a pole) | 18 de 20 | 32.8% | sim |
+
+As rodadas sem Mônaco e sem Spa completaram os onze circuitos do treino, mas não o de fora, e por isso não entraram, mesmo a sem Mônaco tendo completado as 20 pistas sorteadas. A rodada sem Interlagos completou os doze, Interlagos incluído, e é o piloto universal que vem com a página: é ele que corre nas pistas sorteadas.
+
+**Como refazer:**
+
+```bash
+npm run champions                         # os doze circuitos, 4 seeds, 400 gerações
+npm run universal -- --holdout monaco     # uma rodada por circuito de fora, 300 gerações, seed 1
+npm run universal -- --holdout spa
+npm run universal -- --holdout interlagos
+```
+
+Os 48 treinos dos campeões levam por volta de uma hora em 12 threads, e cada rodada do universal, que usa uma thread por circuito do treino, uns 22 minutos. O resultado não depende do número de threads dos campeões (`--workers`) nem da ordem das rodadas do universal. Outras opções: `--track`, `--seeds` e `--generations` nos campeões; `--generations` e `--seed` no universal. Uma `BRAIN_VERSION` nova pede treinar todos de novo: um campeão de outra versão do simulador não roda mais, e a página esconde o botão até ele ser treinado de novo.
+
 ## Estrutura
 
 ```
@@ -329,7 +379,7 @@ src/
   ui/gl/         vista 3D em WebGL 2: carro, pinturas, shaders, câmeras
   ui/gl/scene/   cenário: terreno, pista, entorno, construções, vegetação, temas por circuito
   main.ts        liga a interface ao treino
-scripts/         benchmark, piloto de referência, importador dos circuitos, gravador da corrida de ouro e etiquetas da prévia do link
+scripts/         benchmark, piloto de referência, importador dos circuitos, gravador da corrida de ouro, etiquetas da prévia do link, e os treinos dos campeões e do piloto universal
 tests/           testes com node:test; a corrida de ouro gravada fica em tests/fixtures/
 docs/            imagens deste README
 ```
@@ -342,7 +392,7 @@ O mesmo `?seed=` reproduz o mesmo treino, e um piloto faz sempre a mesma corrida
 
 Três testes seguram isso. `tests/guard.test.ts` lê o código de `src/core` e `src/evolution` e falha se uma dessas funções do motor, ou o operador `**`, aparecer ali, ou se esse código importar algo de fora dessas duas pastas. `tests/golden.test.ts` refaz uma corrida gravada, um piloto sozinho em Spielberg, e confere a posição do carro depois de cada passo, bit a bit, e também cada circuito construído; ao lado dele, `tests/golden-reference.test.ts` refaz as três voltas do piloto de referência em cada um dos doze circuitos e compara o estado final do carro, bit a bit.
 
-`BRAIN_VERSION`, em `src/core/version.ts`, diz em qual simulador um piloto foi treinado. Quando muda a física, os sensores, a rede, os circuitos, a regra da volta, `fmath.ts`, o piloto de referência ou até a ordem das contas no simulador, ela muda junto, no mesmo commit, e a corrida é gravada de novo com `npm run golden -- --write`, que se recusa a gravar uma corrida ou um circuito diferente com a mesma versão.
+`BRAIN_VERSION`, em `src/core/version.ts`, diz em qual simulador um piloto foi treinado. Quando muda a física, os sensores, a rede, os circuitos, a regra da volta, `fmath.ts`, o piloto de referência ou até a ordem das contas no simulador, ela muda junto, no mesmo commit, e a corrida é gravada de novo com `npm run golden -- --write`, que se recusa a gravar uma corrida ou um circuito diferente com a mesma versão. Os campeões de `src/core/champions.ts` também são pilotos de uma versão: quando ela muda, eles são treinados de novo, no mesmo commit, com `npm run champions` e `npm run universal`.
 
 O que foi comparado: no Node 20 e num navegador, os dois com o motor V8, a corrida de ouro, os doze circuitos e uma pista sorteada deram exatamente os mesmos bits. O mesmo valeu para três gerações de treino com cada um dos cinco algoritmos e para as nove funções de `fmath.ts`. SpiderMonkey e JavaScriptCore, os motores de outros navegadores, não foram comparados. O que deve levar o mesmo resultado até eles é o desenho (só operações que todo motor calcula igual, e o teste que barra as outras), mas isso ainda não foi medido.
 

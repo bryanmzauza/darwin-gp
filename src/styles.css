@@ -745,7 +745,14 @@ button[aria-pressed='true'] {
   font-size: 13.5px;
 }
 
-#new-track {
+/*
+ * The champion's button goes on the line of "Random track", before it, rather than on a line of its
+ * own: on a phone the section's height pushes everything below it down.
+ */
+.circuit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 14px;
 }
 

@@ -1,5 +1,6 @@
 import type { Track } from '../core/track';
 import { decimal, formatLap } from './canvas';
+import type { ChampionPick } from './championChoice';
 import { flag } from './flags';
 import { countryName, t, trackName, type TextKey } from './i18n';
 
@@ -24,11 +25,13 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', 
 /**
  * The circuit chooser and the circuit card. The chooser is a button that opens a list: the real
  * circuits with their flags, then the procedural tracks drawn so far. The card says what the
- * circuit is and how the drivers' best lap compares with a real pole position.
+ * circuit is and how the drivers' best lap, and the shipped champion's, compare with a real pole
+ * position.
  */
 export class CircuitPanel {
   private tracks: Track[] = [];
   private current: Track | null = null;
+  private champion: ChampionPick | null = null;
   private best: HTMLElement | null = null;
   private gap: HTMLElement | null = null;
   private bar: HTMLElement | null = null;
@@ -61,10 +64,11 @@ export class CircuitPanel {
     if (open) this.list.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
   }
 
-  /** Shows `current` as the chosen track, out of `tracks`. */
-  show(tracks: Track[], current: Track): void {
+  /** Shows `current` as the chosen track, out of `tracks`, with the champion that ships for it. */
+  show(tracks: Track[], current: Track, champion: ChampionPick | null): void {
     this.tracks = tracks;
     this.current = current;
+    this.champion = champion;
     this.renderButton();
     this.renderList();
     this.renderCard();
@@ -165,7 +169,11 @@ export class CircuitPanel {
       this.bar = element('span');
       bar.append(this.bar);
       this.gap = element('p', 'versus-gap');
-      versus.append(row(t('circuit.bestLap'), this.best), row(t('circuit.pole'), pole), bar, this.gap);
+      versus.append(row(t('circuit.bestLap'), this.best));
+      // Between the drivers' lap and the pole: the training's lap stays first, in purple.
+      const championLap = this.champion?.lapTime ?? null;
+      if (championLap !== null) versus.append(row(t('circuit.champion'), element('strong', '', formatLap(championLap))));
+      versus.append(row(t('circuit.pole'), pole), bar, this.gap);
       this.card.append(versus);
     }
   }
