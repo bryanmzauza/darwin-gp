@@ -1,17 +1,20 @@
 /**
  * What "My drivers" does with the training: saving its champion, the Save button's state, the
- * saved driver a training started from, and the queue of checks for drivers without times. Pure
- * (no DOM), so it runs under Node with a fake Storage and a fake training; main.ts wires it to the
- * page, and keeps what touches the training and the screen.
+ * driver a training started from, the queue of checks for drivers without times, and sending a
+ * saved driver to the online ranking. Pure (no DOM), so it runs under Node with a fake Storage, a
+ * fake training and a fake server; main.ts wires it to the page, and keeps what touches the training
+ * and the screen.
  */
 import type { SimConfig } from '../core/config';
 import { encodeGenome } from '../core/genomeCodec';
 import { generateName } from '../core/names';
+import type { SubmissionBody } from '../core/rankingProtocol';
 import type { Rng } from '../core/rng';
 import { BRAIN_VERSION } from '../core/version';
 import type { AlgorithmId } from '../evolution';
 import type { SaveState } from './pilotsPanel';
 import { MAX_PILOTS, PILOTS_KEY, pilotGenome, type PilotStore, type SavedPilot, type SaveOutcome } from './pilotStore';
+import type { RankingClient, RankingFailure } from './rankingApi';
 import type { TimeChecks } from './timeChecks';
 
 /** The training as the controller needs to read it. */
@@ -22,17 +25,35 @@ export interface TrainingView {
   readonly track: { id: string };
 }
 
+/**
+ * What became of a send to the ranking, or of a rename the ranking could not follow:
+ *  - sent: ranked under `name`, at `position` overall (null when it is not ranked there);
+ *  - duplicate: the same brain was ranked already, as `name`, by another send;
+ *  - failed: not sent, and why;
+ *  - renamedHereOnly: the new name is this list's only, the ranking still shows `name`.
+ */
+export type RankingNote =
+  | { kind: 'sent'; name: string; position: number | null }
+  | { kind: 'duplicate'; name: string }
+  | { kind: 'failed'; failure: RankingFailure }
+  | { kind: 'renamedHereOnly'; name: string };
+
 /** What the controller tells the section: the subset of PilotsPanel it uses. */
 export interface PilotsView {
   render(): void;
   notice(outcome: SaveOutcome, name: string): void;
   setSaveState(state: SaveState): void;
+  rankingNote(note: RankingNote): void;
 }
 
-/** The saved driver a training started from. */
+/**
+ * The driver a training started from: a saved one, by its id in the list, or a ranked one, as
+ * `ranking:<its ranking id>`. `rankingId` is its id in the ranking, when it has one.
+ */
 export interface Lineage {
   id: string;
   name: string;
+  rankingId?: string;
 }
 
 export class PilotsController {
@@ -43,6 +64,8 @@ export class PilotsController {
    * still goes by its last one.
    */
   private ancestor: Lineage | null = null;
+  /** The drivers being sent: a second click while the first send runs must not send it twice. */
+  private readonly sending = new Set<string>();
 
   constructor(
     private readonly deps: {
@@ -52,6 +75,8 @@ export class PilotsController {
       training: TrainingView;
       /** The simulator the drivers race in: a stored genome is read with its network's shape. */
       cfg: SimConfig;
+      /** The online ranking; null when the page has no server's address, and asks nothing of the network. */
+      ranking: RankingClient | null;
       /** Draws the new drivers' names. Never the training's own generator: saving must not change the training a seed gives. */
       nameRng: Rng;
       now: () => Date;
@@ -85,7 +110,10 @@ export class PilotsController {
       savedAt: this.deps.now().toISOString(),
     };
     // By its last name, which `ancestor` follows: the one it has now, or the one it had when deleted.
-    if (this.ancestor) pilot.ancestor = { id: this.ancestor.id, name: this.ancestor.name };
+    if (this.ancestor) {
+      const { id, name, rankingId } = this.ancestor;
+      pilot.ancestor = rankingId === undefined ? { id, name } : { id, name, rankingId };
+    }
     const outcome = store.add(pilot);
     view.notice(outcome, pilot.name);
     if (outcome !== 'full') checks.enqueue(pilot.id, champion.genome);
@@ -131,7 +159,10 @@ export class PilotsController {
     this.refreshSaveState();
   }
 
-  /** The training started over from a saved driver: the drivers saved from now on descend from it. */
+  /**
+   * The training started over from a driver: the drivers saved from now on descend from it. A saved
+   * driver sent already passes its ranking id; a ranked one passes its own, with `ranking:` + it as id.
+   */
   startedFrom(ancestor: Lineage): void {
     this.ancestor = { ...ancestor };
   }
@@ -141,14 +172,85 @@ export class PilotsController {
     this.ancestor = null;
   }
 
+  /** Whether the driver can be sent: there is a server, it is not in the ranking yet, and it races in this simulator. */
+  canSend(pilot: SavedPilot): boolean {
+    return this.deps.ranking !== null && !pilot.ranking && pilotGenome(pilot, this.deps.cfg) !== null;
+  }
+
+  /**
+   * Sends a saved driver to the ranking and records the entry it gets there. The driver is read
+   * again first: the click came from a list drawn earlier, and another tab may have sent, renamed or
+   * deleted it since.
+   */
+  async send(id: string): Promise<void> {
+    const { store, view, ranking } = this.deps;
+    const pilot = store.list().find((candidate) => candidate.id === id);
+    if (!ranking || !pilot || !this.canSend(pilot) || this.sending.has(id)) return;
+    this.sending.add(id);
+    try {
+      // Its own fields alone: the times checked here never count, the server races the driver itself.
+      const body: SubmissionBody = {
+        genome: pilot.genome,
+        brainVersion: pilot.brainVersion,
+        algorithm: pilot.algorithm,
+        trackId: pilot.trackId,
+        generation: pilot.generation,
+        name: pilot.name,
+      };
+      if (pilot.ancestor?.rankingId !== undefined) body.ancestorId = pilot.ancestor.rankingId;
+      const outcome = await ranking.submit(body);
+      if (!outcome.ok) {
+        view.rankingNote({ kind: 'failed', failure: outcome.failure });
+        return;
+      }
+      const { pilot: entry, position, duplicate, editToken } = outcome.value;
+      // Sent from two tabs at once, one answer carries the token and the other is a duplicate: the
+      // token stays, whichever answer comes last.
+      const now = store.list().find((candidate) => candidate.id === id);
+      const token = editToken ?? (now?.ranking?.id === entry.id ? now.ranking.token : null);
+      store.update(id, { ranking: { id: entry.id, name: entry.name, token } });
+      view.rankingNote(duplicate ? { kind: 'duplicate', name: entry.name } : { kind: 'sent', name: entry.name, position });
+      // The training may descend from this driver: the drivers saved from now on carry its ranking id.
+      this.refreshLineage();
+      view.render();
+    } finally {
+      this.sending.delete(id);
+    }
+  }
+
+  /**
+   * The section renamed a driver: its name in the ranking follows, when this browser holds its edit
+   * token and the server takes the name. Otherwise the note says the ranking keeps its own.
+   */
+  async renamed(id: string, name: string): Promise<void> {
+    const { store, view, ranking } = this.deps;
+    const entry = store.list().find((candidate) => candidate.id === id)?.ranking;
+    // Not in the ranking, or under that name there already: the rename here is all there is.
+    if (!entry || entry.name === name) return;
+    if (ranking && entry.token !== null) {
+      const outcome = await ranking.rename(entry.id, name, entry.token);
+      if (outcome.ok) {
+        // Read again: the list may have changed while the server answered.
+        const now = store.list().find((candidate) => candidate.id === id)?.ranking;
+        if (now?.id === entry.id) store.update(id, { ranking: { ...now, name: outcome.value.name } });
+        view.render();
+        return;
+      }
+    }
+    view.rankingNote({ kind: 'renamedHereOnly', name: entry.name });
+  }
+
   /**
    * The list changed, here or in another tab: the training's ancestor takes the name it has now,
-   * while it is still listed. Once deleted it keeps the last one seen.
+   * while it is still listed, and its ranking id once it is sent. Once deleted it keeps the last
+   * ones seen.
    */
   private refreshLineage(): void {
     const ancestor = this.ancestor;
     if (!ancestor) return;
     const listed = this.deps.store.list().find((pilot) => pilot.id === ancestor.id);
-    if (listed) ancestor.name = listed.name;
+    if (!listed) return;
+    ancestor.name = listed.name;
+    if (listed.ranking) ancestor.rankingId = listed.ranking.id;
   }
 }

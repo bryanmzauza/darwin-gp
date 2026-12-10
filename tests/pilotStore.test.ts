@@ -5,8 +5,9 @@ import { genomeFromBase64, type GoldenFixture } from '../scripts/goldenRun';
 import { defaultConfig } from '../src/core/config';
 import { CHECK_TRACK_IDS, type CircuitResult } from '../src/core/evaluation';
 import { encodeGenome } from '../src/core/genomeCodec';
+import type { PublicPilot } from '../src/core/rankingProtocol';
 import { BRAIN_VERSION } from '../src/core/version';
-import { MAX_PILOTS, PILOTS_KEY, PilotStore, pilotGenome, type SavedPilot } from '../src/ui/pilotStore';
+import { LEGACY_PILOTS_KEY, MAX_PILOTS, PILOTS_KEY, PilotStore, pilotGenome, type SavedPilot } from '../src/ui/pilotStore';
 
 const fixture: GoldenFixture = JSON.parse(readFileSync(new URL('./fixtures/golden.json', import.meta.url), 'utf8'));
 const cfg = defaultConfig;
@@ -69,7 +70,7 @@ const stored = (entries: unknown): MemoryStorage => {
 
 describe('pilot store', () => {
   it('saves, lists newest first and reads back in a new store', () => {
-    assert.equal(PILOTS_KEY, 'darwin-gp:pilotos:v1');
+    assert.equal(PILOTS_KEY, 'darwin-gp:pilotos:v2');
     const storage = new MemoryStorage();
     const store = new PilotStore(storage);
     assert.deepEqual(store.list(), []);
@@ -219,6 +220,134 @@ describe('pilot store', () => {
     assert.deepEqual(there.list(), [pilot('b'), pilot('a', { name: 'Lince Sereno 9' })]);
     there.remove('a');
     assert.deepEqual(ids(here.list()), ['b']);
+  });
+
+  it('copies the drivers of the old key once and leaves it', () => {
+    assert.equal(LEGACY_PILOTS_KEY, 'darwin-gp:pilotos:v1');
+    // Nothing stored: reading writes nothing.
+    const empty = new MemoryStorage();
+    assert.deepEqual(new PilotStore(empty).list(), []);
+    assert.equal(empty.length, 0);
+
+    const storage = new MemoryStorage();
+    const old = JSON.stringify([pilot('a', { results: times() }), { id: 1 }, pilot('b', { ancestor: { id: 'a', name: 'Lontra Serena a' } })]);
+    storage.setItem(LEGACY_PILOTS_KEY, old);
+    const store = new PilotStore(storage);
+    const copied = [pilot('a', { results: times() }), pilot('b', { ancestor: { id: 'a', name: 'Lontra Serena a' } })];
+    assert.deepEqual(store.list(), copied);
+    // The new key holds the list as read; the old one stays as it was, for a tab of the older page.
+    assert.deepEqual(JSON.parse(storage.getItem(PILOTS_KEY)!), copied);
+    assert.equal(storage.getItem(LEGACY_PILOTS_KEY), old);
+
+    // From then on the new key is the list: emptied, it is not filled from the old one again.
+    store.remove('a');
+    assert.deepEqual(ids(new PilotStore(storage).list()), ['b']);
+    store.remove('b');
+    assert.deepEqual(new PilotStore(storage).list(), []);
+    assert.equal(storage.getItem(PILOTS_KEY), '[]');
+    // An older page that still writes the old key changes nothing here.
+    storage.setItem(LEGACY_PILOTS_KEY, JSON.stringify([pilot('c')]));
+    assert.deepEqual(new PilotStore(storage).list(), []);
+
+    // Storage that refuses the copy: the old drivers are listed all the same, and nothing is lost
+    // yet, since the old key still holds them.
+    const refusing = new MemoryStorage();
+    refusing.setItem(LEGACY_PILOTS_KEY, old);
+    refusing.refuse = true;
+    const visit = new PilotStore(refusing);
+    assert.deepEqual(visit.list(), copied);
+    assert.equal(visit.persistent, true);
+    assert.equal(refusing.getItem(PILOTS_KEY), null);
+    // Once storage takes writes again, the next reading copies them.
+    refusing.refuse = false;
+    assert.deepEqual(visit.list(), copied);
+    assert.deepEqual(JSON.parse(refusing.getItem(PILOTS_KEY)!), copied);
+  });
+
+  it("keeps the ranking id, its name and its token, and the ancestor's ranking id", () => {
+    const storage = new MemoryStorage();
+    const store = new PilotStore(storage);
+    const sent = pilot('a', { ranking: { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9', token: 'fake-edit-token-0000' } });
+    // A copy of a brain someone else sent first: its ranking entry has no token.
+    const copy = pilot('b', {
+      ranking: { id: 'MnOpQrStUvWx', name: 'Coruja Atenta 4', token: null },
+      ancestor: { id: 'ranking:AbCdEfGhIjKl', name: 'Lince Sereno 9', rankingId: 'AbCdEfGhIjKl' },
+    });
+    store.add(sent);
+    store.add(copy);
+    assert.deepEqual(new PilotStore(storage).list(), [copy, sent]);
+
+    store.add(pilot('c'));
+    const entry = { id: 'QrStUvWxYzAb', name: 'Lobo Veloz 2', token: 'fake-edit-token-1111' };
+    assert.equal(store.update('c', { ranking: entry }), true);
+    assert.deepEqual(new PilotStore(storage).list()[0], pilot('c', { ranking: entry }));
+    // A rename here leaves the name in the ranking alone: that one changes only when the ranking takes it.
+    store.update('c', { name: 'Lontra Serena 3' });
+    assert.deepEqual(new PilotStore(storage).list()[0], pilot('c', { name: 'Lontra Serena 3', ranking: entry }));
+    assert.equal(store.update('nowhere', { ranking: entry }), false);
+  });
+
+  it("gives a sent driver's ranking id to its descendants, which keep it once it is deleted", () => {
+    const storage = new MemoryStorage();
+    const store = new PilotStore(storage);
+    store.add(pilot('a'));
+    store.add(pilot('b', { ancestor: { id: 'a', name: 'Lontra Serena a' } }));
+    store.add(pilot('c', { ancestor: { id: 'z', name: 'Coruja Atenta 4' } }));
+    store.update('a', { ranking: { id: 'AbCdEfGhIjKl', name: 'Lontra Serena a', token: 'fake-edit-token-0000' } });
+    store.remove('a');
+    assert.deepEqual(new PilotStore(storage).list(), [
+      pilot('c', { ancestor: { id: 'z', name: 'Coruja Atenta 4' } }),
+      pilot('b', { ancestor: { id: 'a', name: 'Lontra Serena a', rankingId: 'AbCdEfGhIjKl' } }),
+    ]);
+  });
+
+  it('drops a ranking field of the wrong shape, not the driver', () => {
+    const kinds: Record<string, unknown> = {
+      text: 'AbCdEfGhIjKl',
+      nothing: null,
+      list: [],
+      numberId: { id: 1, name: 'Lince Sereno 9', token: null },
+      noName: { id: 'AbCdEfGhIjKl', token: null },
+      noToken: { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9' },
+      numberToken: { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9', token: 7 },
+    };
+    const kept = pilot('kept', { ranking: { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9', token: null } });
+    const storage = stored([
+      kept,
+      ...Object.entries(kinds).map(([id, ranking]) => ({ ...pilot(id), ranking })),
+      // An ancestor's ranking id of the wrong type is forgotten; the ancestor stays.
+      { ...pilot('ancestor'), ancestor: { id: 'z', name: 'Coruja Atenta 4', rankingId: 7 } },
+      // Only the fields of a ranking entry are read: anything else in it stays behind.
+      { ...pilot('extra'), ranking: { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9', token: 'fake-edit-token-0000', tokenHash: 'abc' } },
+    ]);
+    const read = new PilotStore(storage).list();
+    assert.deepEqual(read, [
+      kept,
+      ...Object.keys(kinds).map((id) => pilot(id)),
+      pilot('ancestor', { ancestor: { id: 'z', name: 'Coruja Atenta 4' } }),
+      pilot('extra', { ranking: { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9', token: 'fake-edit-token-0000' } }),
+    ]);
+    for (const p of read.slice(1, 1 + Object.keys(kinds).length)) assert.equal('ranking' in p, false, p.id);
+    assert.equal('rankingId' in read.find((p) => p.id === 'ancestor')!.ancestor!, false);
+  });
+
+  it("reads a ranking driver's brain only when it is of this simulator", () => {
+    const ranked: PublicPilot & { genome: string } = {
+      id: 'AbCdEfGhIjKl',
+      name: 'Lince Sereno 9',
+      brainVersion: '1',
+      algorithm: 'es',
+      trackId: 'interlagos',
+      generation: 12,
+      submittedAt: '2026-12-10T12:00:00.000Z',
+      results: times(),
+      completed: 1,
+      meanGap: null,
+      genome: encodeGenome(golden),
+    };
+    assert.equal(pilotGenome(ranked, cfg), null);
+    assert.deepEqual(pilotGenome({ ...ranked, brainVersion: BRAIN_VERSION }, cfg), golden);
+    assert.equal(pilotGenome({ ...ranked, brainVersion: BRAIN_VERSION, genome: 'AAAA' }, cfg), null);
   });
 
   it('gives no genome for another version or one that does not read', () => {

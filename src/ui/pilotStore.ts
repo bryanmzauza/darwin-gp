@@ -16,8 +16,14 @@ import { BRAIN_VERSION } from '../core/version';
 import { algorithms, type AlgorithmId } from '../evolution';
 import { readItem, writeItem } from './storage';
 
-/** The format is in the key, so a later one can sit beside this one instead of misreading it. */
-export const PILOTS_KEY = 'darwin-gp:pilotos:v1';
+/**
+ * The format is in the key, so a later one can sit beside this one instead of misreading it. The
+ * second format adds each driver's ranking entry: under the first key, a tab of the older page still
+ * open would write the list back without it, and the edit token would be lost for good.
+ */
+export const PILOTS_KEY = 'darwin-gp:pilotos:v2';
+/** The first format's key: read once, to copy its drivers, and never written. */
+export const LEGACY_PILOTS_KEY = 'darwin-gp:pilotos:v1';
 
 /**
  * A driver takes about 3 kB once its times are checked, more than half of it its genome: 50 of
@@ -38,10 +44,20 @@ export interface SavedPilot {
   generation: number;
   /** When it was saved, ISO 8601. */
   savedAt: string;
-  /** The saved driver its training started from, if any. */
-  ancestor?: { id: string; name: string };
+  /**
+   * The driver its training started from, if any: a saved one, by its id here, or a ranked one, as
+   * `ranking:<its ranking id>`. `rankingId` is that driver's id in the ranking, when it has one:
+   * sent with this driver, it tells the ranking whom it descends from.
+   */
+  ancestor?: { id: string; name: string; rankingId?: string };
   /** Its checked times, one per circuit of CHECK_TRACK_IDS in that order; absent until checked. */
   results?: CircuitResult[];
+  /**
+   * Its entry in the online ranking, once sent: its id and name there, and the edit token that lets
+   * this browser rename it. The token is null when the same brain was ranked already by another
+   * send, whose driver this is and whose sender alone holds the token.
+   */
+  ranking?: { id: string; name: string; token: string | null };
 }
 
 /**
@@ -79,8 +95,11 @@ export class PilotStore {
     return this.write([pilot, ...pilots]) ? 'saved' : 'kept';
   }
 
-  /** Renames a driver or records its times; false when it is not there, another tab may have deleted it. */
-  update(id: string, change: { name?: string; results?: CircuitResult[] }): boolean {
+  /**
+   * Renames a driver, records its times or its ranking entry; false when it is not there, another
+   * tab may have deleted it.
+   */
+  update(id: string, change: { name?: string; results?: CircuitResult[]; ranking?: SavedPilot['ranking'] }): boolean {
     const pilots = this.read();
     const pilot = pilots.find((candidate) => candidate.id === id);
     if (!pilot) return false;
@@ -90,6 +109,12 @@ export class PilotStore {
       for (const other of pilots) if (other.ancestor?.id === id) other.ancestor.name = change.name;
     }
     if (change.results !== undefined) pilot.results = change.results;
+    if (change.ranking !== undefined) {
+      const { id: rankingId, name, token } = change.ranking;
+      pilot.ranking = { id: rankingId, name, token };
+      // Its descendants can now say whom they descend from when they are sent, even once it is deleted.
+      for (const other of pilots) if (other.ancestor?.id === id) other.ancestor.rankingId = rankingId;
+    }
     this.write(pilots);
     return true;
   }
@@ -109,7 +134,16 @@ export class PilotStore {
    */
   private read(): SavedPilot[] {
     const text = this.memory ?? readItem(PILOTS_KEY, this.storage);
-    return text === null ? [] : parsePilots(text);
+    if (text !== null) return parsePilots(text);
+    const legacy = readItem(LEGACY_PILOTS_KEY, this.storage);
+    if (legacy === null) return [];
+    // A first visit since the format changed: the old list is copied, and left where it was for a
+    // tab of the older page. Once the copy is stored, the new key is the list, emptied or not. A
+    // copy storage refuses loses nothing, as the old key still holds it: it is tried again on the
+    // next reading, and the visit does not move to memory for it.
+    const pilots = parsePilots(legacy);
+    writeItem(PILOTS_KEY, JSON.stringify(pilots), this.storage);
+    return pilots;
   }
 
   /** Stores the list; false when it could only be kept in memory. */
@@ -123,9 +157,10 @@ export class PilotStore {
 
 /**
  * The genome of a driver that can race in this simulator, or null: one from another BRAIN_VERSION
- * would drive another race than the one it was saved with, and a genome that does not read is no driver.
+ * would drive another race than the one it was saved with, and a genome that does not read is no
+ * driver. The same rule for a saved driver and a ranked one.
  */
-export function pilotGenome(pilot: SavedPilot, cfg: SimConfig): Float32Array | null {
+export function pilotGenome(pilot: Pick<SavedPilot, 'genome' | 'brainVersion'>, cfg: SimConfig): Float32Array | null {
   if (pilot.brainVersion !== BRAIN_VERSION) return null;
   return decodeGenome(pilot.genome, genomeSize(netShape(cfg)));
 }
@@ -162,7 +197,7 @@ function parsePilots(text: string): SavedPilot[] {
  */
 function pilotFrom(entry: unknown): SavedPilot | null {
   if (!isRecord(entry)) return null;
-  const { id, name, genome, brainVersion, algorithm, trackId, generation, savedAt, ancestor, results } = entry;
+  const { id, name, genome, brainVersion, algorithm, trackId, generation, savedAt, ancestor, results, ranking } = entry;
   if (!isText(id) || !isText(name) || !isText(genome) || !isText(brainVersion) || !isText(trackId) || !isText(savedAt)) return null;
   if (!isAlgorithm(algorithm)) return null;
   if (!isNumber(generation) || !Number.isInteger(generation) || generation < 1) return null;
@@ -170,10 +205,17 @@ function pilotFrom(entry: unknown): SavedPilot | null {
   if (ancestor !== undefined) {
     if (!isRecord(ancestor) || !isText(ancestor.id) || !isText(ancestor.name)) return null;
     pilot.ancestor = { id: ancestor.id, name: ancestor.name };
+    // Without it the ranking finds the lineage by likeness: forgotten rather than the driver.
+    if (isText(ancestor.rankingId)) pilot.ancestor.rankingId = ancestor.rankingId;
   }
   // Times that cannot be trusted are forgotten rather than the driver: without them it is checked again.
   const times = resultsFrom(results);
   if (times) pilot.results = times;
+  // A ranking entry that does not read is forgotten too: the driver can then be sent again, and the
+  // ranking answers with the entry it holds, though without the token.
+  if (isRecord(ranking) && isText(ranking.id) && isText(ranking.name) && (ranking.token === null || isText(ranking.token))) {
+    pilot.ranking = { id: ranking.id, name: ranking.name, token: ranking.token };
+  }
   return pilot;
 }
 

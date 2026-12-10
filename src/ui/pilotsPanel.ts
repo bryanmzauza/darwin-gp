@@ -149,6 +149,12 @@ export class PilotsPanel {
     this.showSaveState();
   }
 
+  /**
+   * What became of a send to the ranking, or of a rename it could not follow. Nothing to show yet:
+   * the list has no button that sends, so no note can come.
+   */
+  rankingNote(): void {}
+
   /** What became of a save. Storage refusing it is said for the rest of the visit. */
   notice(outcome: SaveOutcome, name: string): void {
     if (outcome === 'kept') {

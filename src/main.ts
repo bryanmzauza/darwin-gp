@@ -22,6 +22,7 @@ import { NetworkView } from './ui/networkView';
 import { PilotsController } from './ui/pilotsController';
 import { PilotsPanel } from './ui/pilotsPanel';
 import { pilotGenome, PilotStore, type SavedPilot } from './ui/pilotStore';
+import { RankingClient, rankingApiBase } from './ui/rankingApi';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
 import { Sparkline } from './ui/sparkline';
@@ -970,12 +971,16 @@ const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, {
   watch: startWatching,
   trainFrom,
 });
+/** The ranking server's address: set at build time, this machine's under the dev server, or none at all. */
+const rankingBase = rankingApiBase(import.meta.env);
 const pilotsController = new PilotsController({
   store: pilotStore,
   checks: timeChecks,
   view: pilotsPanel,
   training: trainer,
   cfg,
+  // Without an address the page asks nothing of the network, and no driver can be sent.
+  ranking: rankingBase ? new RankingClient(rankingBase) : null,
   // Names are drawn apart from the training's random numbers: saving must not change the training a seed gives.
   nameRng: createRng(Math.floor(Math.random() * 2 ** 32)),
   now: () => new Date(),
