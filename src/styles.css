@@ -1036,6 +1036,107 @@ button[aria-pressed='true'] {
 }
 
 /*
+ * Ranking: the choice of ranking beside Refresh, then rows like My drivers', the place before the
+ * name. The rows' lines and buttons take My drivers' classes.
+ */
+/* No wider than the pit wall: under the stage, the choice would stretch across the whole page. */
+.ranking-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  max-width: 360px;
+}
+
+.ranking-bar[hidden] {
+  display: none;
+}
+
+.ranking-bar select {
+  min-width: 0;
+  padding: 7px 8px;
+  background: #fff;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+/* Empty, the status line and the list take no room. */
+.ranking .hint:empty,
+.ranking-list:empty {
+  display: none;
+}
+
+/* Without a server the bar is hidden: the status comes right under the heading. */
+.ranking-bar[hidden] + .hint {
+  margin-top: 0;
+}
+
+.ranking-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.ranking-list > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ranking-list > li:last-child {
+  padding-bottom: 0;
+}
+
+.ranking-list > li.empty {
+  padding: 0;
+  border-top: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/*
+ * The visitor's own drivers: the purple bar and tint of the followed car in the standings. The
+ * tint reaches a little past the text on both sides, and the text stays in line with the others.
+ */
+.ranking-list > li.mine {
+  margin: 0 -10px;
+  padding-right: 10px;
+  padding-left: 10px;
+  background: rgba(109, 63, 224, 0.08);
+  box-shadow: inset 4px 0 0 var(--purple);
+}
+
+.ranking-list > li.mine:last-child {
+  padding-bottom: 10px;
+}
+
+.ranked-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ranked-place {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.ranked-head .pilot-name {
+  min-width: 0;
+}
+
+.ranked-mine {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--purple);
+  border-radius: 3px;
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/*
  * ---------- Laptop widths: the record line must not cost the title a line ----------
  * Beside the pit wall, the numbers do not wrap, so every pixel the record line takes comes out of
  * the title. Here the gaps tighten and the canvas gives up width before the title does: it grows

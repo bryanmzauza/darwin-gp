@@ -27,11 +27,14 @@ jobs:
       - run: npm install
       - run: npm test
       # The site's address, for the link preview's absolute image URL. base_url comes without the final "/".
+      # The ranking server's address comes from the repository variable RANKING_API: while it is not
+      # set, the page says the ranking is unavailable and asks nothing of the network.
       - id: pages
         uses: actions/configure-pages@v6
       - run: npm run build
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}/
+          VITE_RANKING_API: ${{ vars.RANKING_API }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

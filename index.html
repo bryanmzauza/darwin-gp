@@ -142,6 +142,17 @@
           <ol class="pilot-list" id="pilot-list"></ol>
         </section>
 
+        <!-- The online ranking, overall or on one circuit; src/ui/rankingPanel.ts fills the choice of ranking, the status and the list. -->
+        <section class="ranking" id="ranking" aria-labelledby="ranking-heading">
+          <h2 id="ranking-heading" data-i18n="ranking.heading">Ranking</h2>
+          <div class="ranking-bar">
+            <select id="ranking-board" aria-label="Qual ranking" data-i18n-aria="ranking.board"></select>
+            <button type="button" id="ranking-refresh" data-i18n="ranking.refresh">Atualizar</button>
+          </div>
+          <p class="hint" id="ranking-status" aria-live="polite"></p>
+          <ol class="ranking-list" id="ranking-list"></ol>
+        </section>
+
         <section id="history-section">
           <h2 data-i18n="history.heading">Evolução por geração</h2>
           <canvas id="history" class="panel-canvas"></canvas>

@@ -599,6 +599,47 @@ describe('pilots controller', () => {
     assert.deepEqual(controller.lineage, { id: 'gone', name: 'Lobo Veloz 2' });
   });
 
+  it('says which drivers are being sent, and draws the section as a send starts and ends', async () => {
+    const server = rankingServer();
+    const { calls, controller, listed } = setup(stored([pilot('a'), pilot('b')]), server.client);
+    assert.equal(controller.isSending('a'), false);
+
+    // Refused: the section is drawn with the driver sending, then again with it back to be sent.
+    let answer!: (response: Response) => void;
+    server.replies.push(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const refused = controller.send('a');
+    assert.equal(controller.isSending('a'), true);
+    assert.equal(controller.isSending('b'), false);
+    assert.deepEqual(calls, [['render']]);
+    // What the section reads as it is drawn: by then the driver is no longer sending.
+    const sendingWhenDrawn: boolean[] = [];
+    const push = calls.push.bind(calls);
+    Object.defineProperty(calls, 'push', {
+      configurable: true,
+      value: (...items: Call[]) => {
+        for (const item of items) if (item[0] === 'render') sendingWhenDrawn.push(controller.isSending('a'));
+        return push(...items);
+      },
+    });
+    calls.length = 0;
+    answer(json(503, { error: 'busy' }));
+    await refused;
+    Reflect.deleteProperty(calls, 'push');
+    assert.equal(controller.isSending('a'), false);
+    assert.deepEqual(sendingWhenDrawn, [false]);
+    assert.deepEqual(calls, [['rankingNote', { kind: 'failed', failure: 'busy' }], ['render']]);
+
+    // Accepted: drawn at the start, then with the driver in the ranking.
+    calls.length = 0;
+    server.replies.push(() => accepted('AbCdEfGhIjKl', 'Lontra Serena a', 1, 'fake-edit-token-0000'));
+    const sent = controller.send('a');
+    assert.equal(controller.isSending('a'), true);
+    await sent;
+    assert.equal(controller.isSending('a'), false);
+    assert.deepEqual(calls, [['render'], ['rankingNote', { kind: 'sent', name: 'Lontra Serena a', position: 1 }], ['render']]);
+    assert.equal(listed('a')?.ranking?.id, 'AbCdEfGhIjKl');
+  });
+
   it('follows a rename made while the driver was being sent', async () => {
     const server = rankingServer();
     const { store, controller, notes, listed } = setup(stored([pilot('a'), pilot('b'), pilot('c')]), server.client);

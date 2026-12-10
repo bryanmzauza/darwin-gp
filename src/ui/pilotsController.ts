@@ -181,16 +181,23 @@ export class PilotsController {
     return this.deps.ranking !== null && !pilot.ranking && pilotGenome(pilot, this.deps.cfg) !== null;
   }
 
+  /** Whether the driver is on its way to the ranking: the section shows its button as sending. */
+  isSending(id: string): boolean {
+    return this.sending.has(id);
+  }
+
   /**
    * Sends a saved driver to the ranking and records the entry it gets there. The driver is read
    * again first: the click came from a list drawn earlier, and another tab may have sent, renamed or
-   * deleted it since.
+   * deleted it since. The section is drawn as the send starts and again when it ends, either way:
+   * whether a driver is being sent is known here alone.
    */
   async send(id: string): Promise<void> {
     const { store, view, ranking } = this.deps;
     const pilot = store.list().find((candidate) => candidate.id === id);
     if (!ranking || !pilot || !this.canSend(pilot) || this.sending.has(id)) return;
     this.sending.add(id);
+    view.render();
     try {
       // Its own fields alone: the times checked here never count, the server races the driver itself.
       const body: SubmissionBody = {
@@ -204,7 +211,10 @@ export class PilotsController {
       if (pilot.ancestor?.rankingId !== undefined) body.ancestorId = pilot.ancestor.rankingId;
       const outcome = await ranking.submit(body);
       if (!outcome.ok) {
+        // No longer sending before the list is drawn: its button comes back, to be tried again.
+        this.sending.delete(id);
         view.rankingNote({ kind: 'failed', failure: outcome.failure });
+        view.render();
         return;
       }
       const { pilot: entry, position, duplicate, editToken } = outcome.value;

@@ -1,7 +1,8 @@
 /**
  * "My drivers": the saved drivers, one row each, with their checked times, and the button that
- * saves the training's champion. This file only builds and updates the section; saving, watching
- * and the queue of checks are wired in main.ts, which knows the training.
+ * saves the training's champion. This file only builds and updates the section; saving, watching,
+ * sending to the ranking and the queue of checks are wired in main.ts, which knows the training.
+ * The lines that describe a driver are written here for the ranking's rows too.
  *
  * Every text that comes from storage (a driver's name, a circuit id) goes in through textContent:
  * storage is shared with every tab of the page and may hold a hand edit.
@@ -9,9 +10,12 @@
 import type { SimConfig } from '../core/config';
 import { CHECK_TRACK_IDS, overallOf, poleTimes, type CircuitResult } from '../core/evaluation';
 import { NAME_MAX, validateName } from '../core/names';
+import { ArmedButtons } from './armedButtons';
 import { decimal, formatLap } from './canvas';
 import { t, trackName, type TextKey } from './i18n';
+import type { RankingNote } from './pilotsController';
 import { MAX_PILOTS, pilotGenome, type PilotStore, type SavedPilot, type SaveOutcome } from './pilotStore';
+import type { RankingFailure } from './rankingApi';
 import type { TimeChecks } from './timeChecks';
 
 /** What the section asks of the page, which holds the training. */
@@ -24,6 +28,14 @@ export interface PilotActions {
   watch(pilot: SavedPilot): void;
   /** Starts the training over from the driver: the drivers saved from then on descend from it. */
   trainFrom(pilot: SavedPilot): void;
+  /** Whether the driver can be sent to the ranking: the page has a server, and the driver is not there yet. */
+  canSend(pilot: SavedPilot): boolean;
+  /** Whether the driver is on its way to the ranking. */
+  isSending(id: string): boolean;
+  /** Sends the driver to the ranking; what became of it comes back as a ranking note. */
+  send(id: string): void;
+  /** The section renamed the driver: its name in the ranking may follow. */
+  renamed(id: string, name: string): void;
 }
 
 /**
@@ -32,15 +44,18 @@ export interface PilotActions {
  */
 export type SaveState = 'wait' | 'ready' | 'done' | 'full';
 
+/** A text of the note, kept as a key so that a language switch writes it again. */
+interface NoteText {
+  key: TextKey;
+  params: Record<string, string | number>;
+}
+
 /** Why the Save button does nothing, by state, as the note and the button's title say it. */
-const SAVE_REASONS: Record<Exclude<SaveState, 'ready'>, { key: TextKey; params: Record<string, string | number> }> = {
+const SAVE_REASONS: Record<Exclude<SaveState, 'ready'>, NoteText> = {
   wait: { key: 'pilots.saveWait', params: {} },
   done: { key: 'pilots.saveDone', params: {} },
   full: { key: 'pilots.full', params: { n: MAX_PILOTS } },
 };
-
-/** How long a first click on Delete, or on a Train-from that would lose the champion, waits for the second one, ms. */
-const CONFIRM_MS = 4000;
 
 /** The buttons a first click arms: their text, and what they say while armed. */
 type Confirmable = 'delete' | 'trainFrom';
@@ -49,10 +64,46 @@ const CONFIRM_TEXT: Record<Confirmable, readonly [TextKey, TextKey]> = {
   trainFrom: ['pilots.trainFrom', 'pilots.trainFromConfirm'],
 };
 
+/**
+ * Why a send did not go through, as the note says it. A ranking that does not know the path, or
+ * this page's origin, is set up wrong: to the visitor it is simply unavailable.
+ */
+const SEND_FAILURES: Record<RankingFailure, TextKey> = {
+  unavailable: 'ranking.failedUnavailable',
+  'not-found': 'ranking.failedUnavailable',
+  forbidden: 'ranking.failedUnavailable',
+  busy: 'ranking.failedBusy',
+  'rate-limited': 'ranking.failedLimit',
+  'old-version': 'ranking.failedOld',
+  refused: 'ranking.failedRefused',
+};
+
+/** The notes that tell what became of a send: a rename the ranking could not follow is written after them. */
+const SEND_NOTES: ReadonlySet<TextKey> = new Set<TextKey>(['ranking.sent', 'ranking.sentUnranked', 'ranking.duplicate']);
+
+/**
+ * A ranking note as the note's text. The driver's name in the ranking goes along in every one of
+ * them, even where the text does not show it: a later note about the same driver is told by it.
+ */
+function rankingText(note: RankingNote): NoteText {
+  switch (note.kind) {
+    case 'sent':
+      return note.position === null
+        ? { key: 'ranking.sentUnranked', params: { name: note.name } }
+        : { key: 'ranking.sent', params: { n: note.position, name: note.name } };
+    case 'duplicate':
+      return { key: 'ranking.duplicate', params: { name: note.name } };
+    case 'renamedHereOnly':
+      return { key: 'ranking.renamedHereOnly', params: { name: note.name } };
+    case 'failed':
+      return { key: SEND_FAILURES[note.failure], params: {} };
+  }
+}
+
 /** Only one row is renamed at a time, so its hint can have a fixed id. */
 const NAME_HINT_ID = 'pilot-name-hint';
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (className) el.className = className;
   if (text) el.textContent = text;
@@ -60,11 +111,22 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', 
 }
 
 /** A circuit by its id, as stored: a real one, a drawn `seed-N`, or whatever a hand edit left there. */
-const circuitName = (id: string) => trackName({ id, name: id });
+export const circuitName = (id: string) => trackName({ id, name: id });
 
 /** How far off pole, on average, as "+12,3 %"; a driver faster than pole gets a minus sign, not "+-". */
-function gapText(meanGap: number): string {
+export function gapText(meanGap: number): string {
   return `${meanGap < 0 ? '−' : '+'}${decimal(Math.abs(meanGap) * 100, 1)} %`;
+}
+
+/** A driver over every circuit: in how many of `total` it completes the race, and how far off pole on average. */
+export function overallText(completed: number, total: number, meanGap: number | null): string {
+  if (meanGap === null) return t('pilots.overallNone');
+  return t('pilots.overall', { n: completed, total, gap: gapText(meanGap) });
+}
+
+/** Where a driver was trained, with which algorithm, and for how many generations. */
+export function originText(pilot: { trackId: string; algorithm: SavedPilot['algorithm']; generation: number }): string {
+  return t('pilots.origin', { track: circuitName(pilot.trackId), algo: t(`algo.${pilot.algorithm}`), n: pilot.generation });
 }
 
 export class PilotsPanel {
@@ -79,7 +141,7 @@ export class PilotsPanel {
    * language switch writes it again. Renaming or deleting a driver clears it: it would speak of an
    * old name, or of a full list.
    */
-  private message: { key: TextKey; params: Record<string, string | number> } | null = null;
+  private message: (NoteText & { then?: NoteText }) | null = null;
   /** Set by a save, until the Save button leaves `done`: a click then leaves "Salvo: <name>." in place. */
   private justSaved = false;
   /** Set once storage has refused a write: from then on the note says so, for the rest of the visit. */
@@ -88,14 +150,11 @@ export class PilotsPanel {
   private readonly checked = new Map<string, number>();
   /** The rename in progress: its driver, what has been typed, and whether a save was refused. */
   private editing: { id: string; value: string; refused: boolean } | null = null;
-  /** The driver whose Delete or Train-from was clicked once, and the timer that disarms it. */
-  private armed: { id: string; action: Confirmable; timer: number } | null = null;
-  /** Set while the list is rebuilt: the buttons taken out are not losing the focus to the visitor. */
-  private rendering = false;
-  /** The rows on screen: each driver's line of times, its checked times and the buttons that arm, by control key. */
+  /** Delete, and Train-from while the champion is not saved: the driver whose button was clicked once. */
+  private readonly arms = new ArmedButtons<Confirmable>(CONFIRM_TEXT);
+  /** The rows on screen: each driver's line of times and its checked times. */
   private timeLines = new Map<string, HTMLElement>();
   private timeBoxes = new Map<string, HTMLDetailsElement>();
-  private armButtons = new Map<string, HTMLButtonElement>();
 
   constructor(
     section: HTMLElement,
@@ -112,7 +171,7 @@ export class PilotsPanel {
     this.saveButton.addEventListener('click', () => {
       if (this.saveState === 'ready') {
         // Saved, the champion is no longer lost by a Train-from: an armed one goes back to plain.
-        this.disarm();
+        this.arms.disarm();
         this.actions.save();
         return;
       }
@@ -149,11 +208,26 @@ export class PilotsPanel {
     this.showSaveState();
   }
 
+  /** Whether a Train-from would lose the training's champion: there is one, and it is not saved. */
+  get championUnsaved(): boolean {
+    return this.saveState === 'ready' || this.saveState === 'full';
+  }
+
   /**
-   * What became of a send to the ranking, or of a rename it could not follow. Nothing to show yet:
-   * the list has no button that sends, so no note can come.
+   * What became of a send to the ranking, or of a rename it could not follow. A send and the rename
+   * made while it was on its way are one action: the rename's note goes after the send's, on its line.
    */
-  rankingNote(): void {}
+  rankingNote(note: RankingNote): void {
+    const text = rankingText(note);
+    const last = this.message;
+    // The same driver's send note, still on show and with nothing after it yet.
+    if (note.kind === 'renamedHereOnly' && last && SEND_NOTES.has(last.key) && !last.then && last.params.name === note.name) {
+      this.message = { ...last, then: text };
+    } else {
+      this.message = text;
+    }
+    this.showNote();
+  }
 
   /** What became of a save. Storage refusing it is said for the rest of the visit. */
   notice(outcome: SaveOutcome, name: string): void {
@@ -183,6 +257,7 @@ export class PilotsPanel {
     const parts: string[] = [];
     if (this.storageLost) parts.push(t('pilots.noStorage'));
     if (this.message) parts.push(t(this.message.key, this.message.params));
+    if (this.message?.then) parts.push(t(this.message.then.key, this.message.then.params));
     const text = parts.join(' ');
     // Written only when it changes: the note is a live region, and the same text would be read again.
     if (this.note.textContent !== text) this.note.textContent = text;
@@ -202,7 +277,8 @@ export class PilotsPanel {
     // Every driver's name now, by id: an ancestor still in the list goes by its current name.
     const names = new Map(pilots.map((pilot) => [pilot.id, pilot.name]));
     if (this.editing && !names.has(this.editing.id)) this.editing = null;
-    if (this.armed && !names.has(this.armed.id)) this.disarm();
+    const armedId = this.arms.armedId;
+    if (armedId !== null && !names.has(armedId)) this.arms.disarm();
     for (const pilot of pilots) if (pilot.results) this.checked.delete(pilot.id);
 
     const active = document.activeElement;
@@ -215,15 +291,11 @@ export class PilotsPanel {
 
     this.timeLines = new Map();
     this.timeBoxes = new Map();
-    this.armButtons = new Map();
-    this.rendering = true;
-    try {
+    this.arms.rebuild(() =>
       this.list.replaceChildren(
         ...(pilots.length > 0 ? pilots.map((pilot) => this.row(pilot, unfolded.has(pilot.id), names)) : [element('li', 'empty', t('pilots.empty'))]),
-      );
-    } finally {
-      this.rendering = false;
-    }
+      ),
+    );
 
     if (!key) return;
     const target = [...this.list.querySelectorAll<HTMLElement>('[data-control]')].find((el) => el.dataset.control === key);
@@ -249,14 +321,14 @@ export class PilotsPanel {
     }
     const editing = this.editing?.id === pilot.id ? this.editing : null;
     item.append(editing ? this.renameForm(pilot.id, editing) : element('strong', 'pilot-name', pilot.name));
-    const origin = t('pilots.origin', { track: circuitName(pilot.trackId), algo: t(`algo.${pilot.algorithm}`), n: pilot.generation });
     const times = element('p', 'pilot-line pilot-times', this.timesText(pilot));
-    item.append(element('p', 'pilot-line', origin));
+    item.append(element('p', 'pilot-line', originText(pilot)));
     if (pilot.ancestor) {
       // Once deleted, it goes by the stored name: its last one, as a rename carries into its descendants.
       const name = names.get(pilot.ancestor.id) ?? pilot.ancestor.name;
       item.append(element('p', 'pilot-line', t('pilots.ancestor', { name })));
     }
+    if (pilot.ranking) item.append(element('p', 'pilot-line', t('pilots.inRanking', { name: pilot.ranking.name })));
     item.append(times);
     if (pilot.results) item.append(this.timesTable(pilot.id, pilot.results, unfolded));
     else this.timeLines.set(pilot.id, times);
@@ -267,8 +339,7 @@ export class PilotsPanel {
   private timesText(pilot: SavedPilot): string {
     if (!pilot.results) return t('pilots.checking', { n: this.checked.get(pilot.id) ?? 0, total: CHECK_TRACK_IDS.length });
     const overall = overallOf(pilot.results, this.poles);
-    if (overall.meanGap === null) return t('pilots.overallNone');
-    return t('pilots.overall', { n: overall.completed, total: pilot.results.length, gap: gapText(overall.meanGap) });
+    return overallText(overall.completed, pilot.results.length, overall.meanGap);
   }
 
   /** Every circuit's lap, folded away: the line above already sums them up. */
@@ -301,15 +372,30 @@ export class PilotsPanel {
     if (runs) {
       row.append(
         this.button('pilots.watch', `watch:${pilot.id}`, () => {
-          this.disarm();
+          this.arms.disarm();
           this.actions.watch(pilot);
         }),
         this.armable(pilot.id, 'trainFrom', () => this.trainFrom(pilot)),
-        this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)),
       );
+      if (this.actions.canSend(pilot)) row.append(this.sendButton(pilot.id));
+      row.append(this.button('pilots.rename', `rename:${pilot.id}`, () => this.startRename(pilot)));
     }
     row.append(this.armable(pilot.id, 'delete', () => this.remove(pilot.id)));
     return row;
+  }
+
+  /**
+   * Sends the driver to the ranking; while it is on its way, the button says so and does nothing.
+   * aria-disabled rather than disabled: the button keeps the focus it had when it was clicked.
+   */
+  private sendButton(id: string): HTMLButtonElement {
+    const sending = this.actions.isSending(id);
+    const button = this.button(sending ? 'ranking.sending' : 'ranking.send', `send:${id}`, () => {
+      this.arms.disarm();
+      if (!this.actions.isSending(id)) this.actions.send(id);
+    });
+    button.setAttribute('aria-disabled', String(sending));
+    return button;
   }
 
   // ---------- Delete, and Train-from while the champion is not saved: a first click arms the button
@@ -317,42 +403,24 @@ export class PilotsPanel {
 
   /**
    * A button that a first click may arm, until its timer ends. Delete, the last button of the row,
-   * also disarms when it loses the focus. Train-from does not: it comes before Rename and Delete and
-   * is wider while armed, so shrinking it on the press of one of those would move that button out from
-   * under the pointer before the release, and lose the click. Their own clicks disarm it.
+   * also disarms when it loses the focus. Train-from does not: it comes before Send, Rename and
+   * Delete and is wider while armed, so shrinking it on the press of one of those would move that
+   * button out from under the pointer before the release, and lose the click. Their own clicks
+   * disarm it.
    */
   private armable(id: string, action: Confirmable, onClick: () => void): HTMLButtonElement {
-    const button = this.button(CONFIRM_TEXT[action][0], `${action}:${id}`, onClick);
-    if (action === 'delete') {
-      button.addEventListener('blur', () => {
-        if (!this.rendering && this.armed?.id === id && this.armed.action === action) this.disarm();
-      });
-    }
-    this.armButtons.set(`${action}:${id}`, button);
-    this.labelArmable(id, action);
-    return button;
-  }
-
-  /** True on the second click; the first one arms the button and says what a second one would do. */
-  private confirmed(id: string, action: Confirmable): boolean {
-    const second = this.armed?.id === id && this.armed.action === action;
-    this.disarm();
-    if (second) return true;
-    this.armed = { id, action, timer: window.setTimeout(() => this.disarm(), CONFIRM_MS) };
-    this.labelArmable(id, action);
-    return false;
+    return this.arms.add(this.button(CONFIRM_TEXT[action][0], `${action}:${id}`, onClick), id, action, action === 'delete');
   }
 
   /** Training from a driver drops the training's champion: when it is not saved, that takes a second click. */
   private trainFrom(pilot: SavedPilot): void {
-    const unsaved = this.saveState === 'ready' || this.saveState === 'full';
-    if (unsaved && !this.confirmed(pilot.id, 'trainFrom')) return;
-    this.disarm();
+    if (this.championUnsaved && !this.arms.confirmed(pilot.id, 'trainFrom')) return;
+    this.arms.disarm();
     this.actions.trainFrom(pilot);
   }
 
   private remove(id: string): void {
-    if (!this.confirmed(id, 'delete')) return;
+    if (!this.arms.confirmed(id, 'delete')) return;
     this.store.remove(id);
     // A driver deleted while it is checked must not come back with its times.
     this.checks.cancel(id);
@@ -363,30 +431,10 @@ export class PilotsPanel {
     this.actions.changed();
   }
 
-  /**
-   * Back to the plain button. Written in place, not by a render: a render on the way to another
-   * button would replace that button between the press and the release, and lose the click.
-   */
-  private disarm(): void {
-    if (!this.armed) return;
-    const { id, action, timer } = this.armed;
-    window.clearTimeout(timer);
-    this.armed = null;
-    this.labelArmable(id, action);
-  }
-
-  private labelArmable(id: string, action: Confirmable): void {
-    const button = this.armButtons.get(`${action}:${id}`);
-    if (!button) return;
-    const armed = this.armed?.id === id && this.armed.action === action;
-    button.textContent = t(CONFIRM_TEXT[action][armed ? 1 : 0]);
-    button.classList.toggle('armed', armed);
-  }
-
   // ---------- Rename: the name becomes a field; Enter saves, Esc cancels ----------
 
   private startRename(pilot: SavedPilot): void {
-    this.disarm();
+    this.arms.disarm();
     this.editing = { id: pilot.id, value: pilot.name, refused: false };
     this.draw(`name:${pilot.id}`);
   }
@@ -446,6 +494,7 @@ export class PilotsPanel {
     this.message = null;
     this.draw(`rename:${id}`);
     this.actions.changed();
+    this.actions.renamed(id, name);
   }
 
   private endRename(id: string): void {

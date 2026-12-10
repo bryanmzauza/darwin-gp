@@ -19,10 +19,11 @@ import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
 import type { MapExtras } from './ui/mapMarks';
 import { NetworkView } from './ui/networkView';
-import { PilotsController } from './ui/pilotsController';
+import { PilotsController, type Lineage } from './ui/pilotsController';
 import { PilotsPanel } from './ui/pilotsPanel';
 import { pilotGenome, PilotStore, type SavedPilot } from './ui/pilotStore';
 import { RankingClient, rankingApiBase } from './ui/rankingApi';
+import { RankingPanel } from './ui/rankingPanel';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
 import { Sparkline } from './ui/sparkline';
@@ -263,7 +264,7 @@ function changeTrack(track: Track): void {
   // A watched driver goes along, from the line: it always races on the circuit on screen. A
   // champion belongs to its circuit, though: the new circuit's own takes its place, from the line,
   // and the training comes back where none ships.
-  if (!watchingChampion) watching?.setTrack(track);
+  if (watchedKind !== 'champion') watching?.setTrack(track);
   else if (champion) watchGenome(champion.genome, watchedName());
   else stopWatching();
   renderer.setTrack(track);
@@ -312,20 +313,28 @@ function restart(): void {
   clearTraining();
 }
 
-/** Starts the training over from a saved driver: it races in generation 1, and the algorithm builds on it. */
-function trainFrom(pilot: SavedPilot): void {
-  const genome = pilotGenome(pilot, cfg);
-  if (!genome) return;
+/**
+ * Starts the training over from a driver's brain, saved or ranked: it races in generation 1, the
+ * algorithm builds on it, and the drivers saved from then on descend from `ancestor`.
+ */
+function restartFrom(genome: Float32Array, ancestor: Lineage): void {
   stopWatching();
   trainer.restartFrom([genome]);
   clearTraining();
   // After the log is cleared: this is the new training's first entry.
-  log('log.trainFrom', { name: pilot.name });
-  // A driver sent already is declared to the ranking as the ancestor of what this training sends.
-  pilotsController.startedFrom({ id: pilot.id, name: pilot.name, rankingId: pilot.ranking?.id });
-  // Below 1200 px the list of drivers lies far under the view: the view, where the new training
+  log('log.trainFrom', { name: ancestor.name });
+  pilotsController.startedFrom(ancestor);
+  // Below 1200 px the lists of drivers lie far under the view: the view, where the new training
   // races, comes into sight.
   if (narrow.matches) scrollToSight(trackWrap, 'nearest');
+}
+
+/** Starts the training over from a saved driver. */
+function trainFrom(pilot: SavedPilot): void {
+  const genome = pilotGenome(pilot, cfg);
+  if (!genome) return;
+  // A driver sent already is declared to the ranking as the ancestor of what this training sends.
+  restartFrom(genome, { id: pilot.id, name: pilot.name, rankingId: pilot.ranking?.id });
 }
 
 population.addEventListener('change', restart);
@@ -419,10 +428,13 @@ canvas3d.addEventListener('webglcontextlost', () => {
 
 /** The car picked in the timing tower; it is dropped when its generation ends. */
 let followed: Followed | null = null;
-/** The saved driver racing alone on screen in the training's place; the training waits meanwhile. */
+/** The driver racing alone on screen in the training's place; the training waits meanwhile. */
 let watching: WatchRun | null = null;
-/** Set while `watching` is the champion that ships for the circuit on screen rather than a saved driver. */
-let watchingChampion = false;
+/**
+ * Whose `watching` is: a saved driver, the champion that ships for the circuit on screen, or a
+ * driver of the online ranking; null while nobody is watched.
+ */
+let watchedKind: 'saved' | 'champion' | 'ranking' | null = null;
 const watchBanner = $('watch-banner');
 const watchLabel = $('watch-label');
 const followBadge = $<HTMLButtonElement>('follow-badge');
@@ -468,16 +480,17 @@ function focusCar(): Car {
 
 /**
  * The watched driver's name. A champion is named for the circuit on screen, in the page's language
- * now; a saved driver keeps the name it had when the watching began.
+ * now; a saved or ranked driver keeps the name it had when the watching began.
  */
 function watchedName(): string {
-  if (watchingChampion) return trainer.track.info ? t('champion.name', { track: trackName(trainer.track) }) : t('champion.universal');
+  if (watchedKind === 'champion') return trainer.track.info ? t('champion.name', { track: trackName(trainer.track) }) : t('champion.universal');
   return watching?.label ?? '';
 }
 
-/** Whose brain the network shows: the leader's, a followed car's, a saved driver's or a champion's. */
+/** Whose brain the network shows: the leader's, a followed car's, a saved driver's, a champion's or a ranked driver's. */
 function networkTitle(): TextKey {
-  if (watchingChampion) return trainer.track.info ? 'net.titleChampion' : 'net.titleUniversal';
+  if (watchedKind === 'champion') return trainer.track.info ? 'net.titleChampion' : 'net.titleUniversal';
+  if (watchedKind === 'ranking') return 'net.titleRanking';
   if (watching) return 'net.titleWatched';
   return followed ? 'net.titleFollowed' : 'net.title';
 }
@@ -489,7 +502,7 @@ function networkTitle(): TextKey {
  */
 function showFocus(): void {
   const n = followed ? followed.carId + 1 : 0;
-  // A saved driver's name comes from storage, so it only ever goes in as text.
+  // A saved driver's name comes from storage, a ranked one's from the server: it only ever goes in as text.
   const name = watchedName();
   watchBanner.hidden = !watching;
   watchLabel.textContent = watching ? t('watch.banner', { name }) : '';
@@ -523,7 +536,7 @@ function watchGenome(genome: Float32Array, label: string): void {
 function startWatching(pilot: SavedPilot): void {
   const genome = pilotGenome(pilot, cfg);
   if (!genome) return;
-  watchingChampion = false;
+  watchedKind = 'saved';
   watchGenome(genome, pilot.name);
   // Below 1200 px the list of drivers lies far under the view: the view comes into sight.
   if (narrow.matches) scrollToSight(trackWrap, 'nearest');
@@ -533,7 +546,7 @@ function startWatching(pilot: SavedPilot): void {
 function watchChampion(): void {
   const champion = championOnScreen();
   if (!champion) return;
-  watchingChampion = true;
+  watchedKind = 'champion';
   watchGenome(champion.genome, watchedName());
   // Below 1200 px the circuit card lies under the view: the view comes into sight.
   if (narrow.matches) scrollToSight(trackWrap, 'nearest');
@@ -543,7 +556,7 @@ function watchChampion(): void {
 function stopWatching(): void {
   if (!watching) return;
   watching = null;
-  watchingChampion = false;
+  watchedKind = null;
   telemetry.clear();
   renderer3d?.resetCamera();
   showFocus();
@@ -966,34 +979,101 @@ const timeChecks = new TimeChecks(cfg, {
     pilotsPanel.render();
   },
 });
-const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, {
+const pilotsPanel: PilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, {
   save: () => pilotsController.save(),
-  changed: () => pilotsController.listChanged(),
+  changed: () => {
+    pilotsController.listChanged();
+    // A deleted driver is no longer the visitor's in the ranking.
+    rankingPanel.refresh();
+  },
   watch: startWatching,
   trainFrom,
+  canSend: (pilot) => pilotsController.canSend(pilot),
+  isSending: (id) => pilotsController.isSending(id),
+  send: (id) => void sendPilot(id),
+  renamed: (id, name) => void renamePilot(id, name),
 });
 /** The ranking server's address: set at build time, this machine's under the dev server, or none at all. */
 const rankingBase = rankingApiBase(import.meta.env);
-const pilotsController = new PilotsController({
+/** Without an address the page asks nothing of the network: no driver can be sent, and the ranking is unavailable. */
+const rankingClient = rankingBase ? new RankingClient(rankingBase) : null;
+const pilotsController: PilotsController = new PilotsController({
   store: pilotStore,
   checks: timeChecks,
   view: pilotsPanel,
   training: trainer,
   cfg,
-  // Without an address the page asks nothing of the network, and no driver can be sent.
-  ranking: rankingBase ? new RankingClient(rankingBase) : null,
+  ranking: rankingClient,
   // Names are drawn apart from the training's random numbers: saving must not change the training a seed gives.
   nameRng: createRng(Math.floor(Math.random() * 2 ** 32)),
   now: () => new Date(),
   newId: () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`,
 });
 
-// Another tab of the page saved, renamed or deleted a driver.
-window.addEventListener('storage', (event) => pilotsController.storageChanged(event.key));
+// ---------- Ranking: the drivers every visitor sent, timed by the server ----------
+
+/** Counts the clicks on ranked rows: only the last one acts once its driver comes. */
+let rankedClicks = 0;
+
+/**
+ * Asks the server for a ranked driver's brain and hands it to `run`, with the driver's name. When
+ * it does not come, or does not race in this simulator, the ranking says so and nothing changes.
+ */
+async function withRanked(ref: { id: string; name: string }, run: (genome: Float32Array, name: string) => void): Promise<void> {
+  if (!rankingClient) return;
+  const click = ++rankedClicks;
+  const outcome = await rankingClient.pilot(ref.id);
+  if (click !== rankedClicks) return;
+  if (!outcome.ok) {
+    rankingPanel.say('ranking.failedUnavailable');
+    return;
+  }
+  const genome = pilotGenome(outcome.value, cfg);
+  if (!genome) {
+    rankingPanel.say('ranking.cannotRun');
+    return;
+  }
+  run(genome, outcome.value.name);
+}
+
+const rankingPanel: RankingPanel = new RankingPanel($('ranking'), rankingClient, {
+  watch: (ref) =>
+    void withRanked(ref, (genome, name) => {
+      watchedKind = 'ranking';
+      watchGenome(genome, name);
+      // Below 1200 px the ranking lies far under the view: the view comes into sight.
+      if (narrow.matches) scrollToSight(trackWrap, 'nearest');
+    }),
+  // Its ranking id is declared as the ancestor of every driver this training sends.
+  trainFrom: (ref) => void withRanked(ref, (genome, name) => restartFrom(genome, { id: `ranking:${ref.id}`, name, rankingId: ref.id })),
+  // The ones this browser sent: a copy of a brain ranked already (no token) is its first sender's.
+  mine: () => new Set(pilotStore.list().flatMap((pilot) => (pilot.ranking?.token ? [pilot.ranking.id] : []))),
+  championUnsaved: () => pilotsPanel.championUnsaved,
+});
+
+/** Sends a saved driver; once the ranking holds it, the ranking on screen is asked for again, to show it. */
+async function sendPilot(id: string): Promise<void> {
+  await pilotsController.send(id);
+  if (pilotStore.list().some((pilot) => pilot.id === id && pilot.ranking)) void rankingPanel.load();
+}
+
+/** A driver renamed in My drivers: the ranking follows when it can, and the ranking on screen shows its name there. */
+async function renamePilot(id: string, name: string): Promise<void> {
+  const ranked = pilotStore.list().some((pilot) => pilot.id === id && pilot.ranking);
+  await pilotsController.renamed(id, name);
+  if (ranked) void rankingPanel.load();
+}
+
+// Another tab of the page saved, renamed or deleted a driver: the visitor's own in the ranking may differ too.
+window.addEventListener('storage', (event) => {
+  pilotsController.storageChanged(event.key);
+  rankingPanel.refresh();
+});
 
 pilotsController.queueUnchecked();
 pilotsPanel.render();
 pilotsController.refreshSaveState();
+void rankingPanel.load();
 
 // ---------- Main loop ----------
 
@@ -1140,6 +1220,7 @@ onLangChange(() => {
   renderLog();
   circuitPanel.refresh();
   pilotsPanel.render();
+  rankingPanel.refresh();
   networkView.relayout();
   refreshTip();
   historyChart.draw(trainer.history);
