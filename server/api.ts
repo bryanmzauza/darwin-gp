@@ -4,7 +4,7 @@
  *
  * Every request goes through the same steps, in this order:
  *  1. the origin: another site's page gets nothing done but a GET, and a preflight is answered here;
- *  2. the limits per address: 10 sends an hour, 120 other requests a minute;
+ *  2. the limits per address, an IPv6 one counted by its /64: 10 sends an hour, 120 other requests a minute;
  *  3. the route.
  * The times the ranking counts are the server's own: a driver sent is raced by the check queue, and
  * whatever times its body carries are never read.
@@ -32,7 +32,7 @@ import { BRAIN_VERSION } from '../src/core/version';
 import type { CheckQueue } from './checker';
 import type { ServerConfig } from './config';
 import { nearestAncestor } from './lineage';
-import { RateLimiter } from './rateLimit';
+import { limitKey, RateLimiter } from './rateLimit';
 import type { PilotRecord, PilotRecords } from './store';
 import { parseSubmission, type Submission } from './submission';
 
@@ -373,7 +373,7 @@ export function createApi(deps: ApiDeps): Api {
     if (method === 'OPTIONS') return { status: 204, headers: PREFLIGHT };
     // Every send counts, taken or refused: a refused one still cost a parse, and maybe a race.
     const isSend = method === 'POST' && request.path === RANKING_PATHS.pilots;
-    const taken = (isSend ? sends : reads).take(request.ip);
+    const taken = (isSend ? sends : reads).take(limitKey(request.ip));
     if (!taken.ok) return fail('rate-limited', { 'Retry-After': String(taken.retryAfter) });
     // The HTTP side cuts a body off at this size already; this keeps the API whole on its own.
     if (Buffer.byteLength(request.body) > MAX_BODY_BYTES) return fail('too-large');

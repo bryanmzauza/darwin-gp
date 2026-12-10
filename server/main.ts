@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { availableParallelism } from 'node:os';
-import { join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread } from 'node:worker_threads';
 import { defaultConfig } from '../src/core/config';
@@ -115,14 +115,17 @@ export function createHttpServer(api: Api, config: ServerConfig): Server {
 function isEntry(): boolean {
   const entry = process.argv[1];
   if (!entry) return false;
-  try {
-    const here = fileURLToPath(import.meta.url);
-    const started = realpathSync(resolve(entry));
-    // Windows paths ignore case, and a drive letter comes in either.
-    return process.platform === 'win32' ? here.toLowerCase() === started.toLowerCase() : here === started;
-  } catch {
-    return false;
-  }
+  const here = fileURLToPath(import.meta.url);
+  // Node starts `node main` as main.js, and leaves the path as it was typed.
+  return (extname(entry) === '' ? [entry, `${entry}.js`] : [entry]).some((path) => {
+    try {
+      const started = realpathSync(resolve(path));
+      // Windows paths ignore case, and a drive letter comes in either.
+      return process.platform === 'win32' ? here.toLowerCase() === started.toLowerCase() : here === started;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function stopWith(message: string): void {

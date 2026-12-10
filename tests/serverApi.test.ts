@@ -10,7 +10,7 @@ import { createApi, type ApiResponse } from '../server/api';
 import { CheckQueue, inProcessRun, type CheckRun } from '../server/checker';
 import type { ServerConfig } from '../server/config';
 import { clientIp, createHttpServer } from '../server/main';
-import { RateLimiter } from '../server/rateLimit';
+import { limitKey, RateLimiter } from '../server/rateLimit';
 import { PilotRecords } from '../server/store';
 import { parseSubmission } from '../server/submission';
 import { championFor } from '../src/core/champions';
@@ -372,6 +372,20 @@ describe('ranking API', () => {
     assert.equal((await ask('GET', '/api/saude', { ip: B })).status, 200);
   });
 
+  it('counts an IPv6 address by its /64 in the limits', async (t) => {
+    const { ask } = server(t, { run: quickRun });
+    // One connection holds a /64 and may take a new address from it for every request.
+    for (let i = 1; i <= 10; i++) {
+      const response = await ask('POST', '/api/pilotos', { body: {}, ip: `2001:db8:1:2::${i.toString(16)}` });
+      assert.equal(response.status, 422, `send ${i}`);
+    }
+    const limited = await ask('POST', '/api/pilotos', { body: {}, ip: '2001:db8:1:2::b' });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers['Retry-After'], '3600');
+    // The next /64 is another connection.
+    assert.equal((await ask('POST', '/api/pilotos', { body: {}, ip: '2001:db8:1:3::1' })).status, 422);
+  });
+
   it('answers its allowed origins only', async (t) => {
     const raced: string[] = [];
     const { ask, records } = server(t, {
@@ -699,5 +713,27 @@ describe('rate limiter', () => {
     now = 5000;
     sweeping.take('late');
     assert.equal(sweeping.size, 1);
+  });
+
+  it('keys an IPv4 address by itself and an IPv6 one by its /64', () => {
+    assert.equal(limitKey('203.0.113.7'), '203.0.113.7');
+    // An IPv4 client of a socket that also takes IPv6, however the address is written.
+    assert.equal(limitKey('::ffff:203.0.113.7'), '203.0.113.7');
+    assert.equal(limitKey('::FFFF:203.0.113.7'), '203.0.113.7');
+    assert.equal(limitKey('0:0:0:0:0:ffff:203.0.113.7'), '203.0.113.7');
+    assert.equal(limitKey('::ffff:cb00:7107'), '203.0.113.7');
+    // Any address of one /64 is one key, whatever its spelling.
+    assert.equal(limitKey('2001:db8:1:2::1'), '2001:db8:1:2::/64');
+    assert.equal(limitKey('2001:0DB8:0001:0002:ffff:ffff:ffff:ffff'), '2001:db8:1:2::/64');
+    assert.equal(limitKey('2001:db8:1:2::203.0.113.7'), '2001:db8:1:2::/64');
+    assert.notEqual(limitKey('2001:db8:1:3::1'), limitKey('2001:db8:1:2::1'));
+    assert.equal(limitKey('2001:db8::'), '2001:db8:0:0::/64');
+    // The zone names the interface, not the client.
+    assert.equal(limitKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
+    assert.equal(limitKey('::1'), '0:0:0:0::/64');
+    // Anything else is its own key, as it came.
+    for (const other of ['unknown', '', '203.0.113.7%eth0', '203.0.113.300', '2001:db8::1::2', '2001:db8:1:2:3:4:5:6:7', '[2001:db8::1]', 'gggg::1']) {
+      assert.equal(limitKey(other), other);
+    }
   });
 });

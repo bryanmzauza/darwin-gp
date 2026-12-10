@@ -2,6 +2,39 @@
  * How many requests one address may make in a window of time, counted in memory: a restart forgets
  * the counts, which costs at most one more window's worth of requests.
  */
+import { isIPv4, isIPv6 } from 'node:net';
+
+/**
+ * The key an address is counted by. One IPv6 connection holds a whole /64 and may take a new address
+ * from it for every request, so an IPv6 address counts by its /64; an IPv4-mapped one is the IPv4
+ * address it carries, and a zone (`%eth0`) is dropped. Anything that is not an address is its own key.
+ */
+export function limitKey(address: string): string {
+  if (isIPv4(address)) return address;
+  const bare = address.split('%', 1)[0];
+  if (!isIPv6(bare)) return address;
+  const groups = ipv6Groups(bare);
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join('.');
+  }
+  return `${groups.slice(0, 4).map((group) => group.toString(16)).join(':')}::/64`;
+}
+
+/** The eight 16-bit groups of a valid IPv6 address: `::` filled with zeros, a dotted IPv4 end as two. */
+function ipv6Groups(address: string): number[] {
+  const groupsOf = (text: string): number[] =>
+    text === ''
+      ? []
+      : text.split(':').flatMap((part) => {
+          if (!part.includes('.')) return [parseInt(part, 16)];
+          const [a, b, c, d] = part.split('.').map(Number);
+          return [(a << 8) | b, (c << 8) | d];
+        });
+  const [head, tail] = address.split('::');
+  const front = groupsOf(head);
+  const back = tail === undefined ? [] : groupsOf(tail);
+  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back];
+}
 
 interface Window {
   /** When the window began, ms. */
