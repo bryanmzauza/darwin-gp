@@ -38,7 +38,7 @@ Uma variável errada faz o servidor sair com código 1 e uma linha dizendo qual.
 
 - uma ou duas threads de recálculo (os núcleos menos um, no máximo duas);
 - até 16 envios esperando, e acima disso a resposta "ocupado" (503);
-- por IP, 10 envios por hora e 120 outros pedidos por minuto;
+- por IP, 10 envios por hora e 120 outros pedidos por minuto (um endereço IPv6 conta pelo seu /64, o bloco de uma conexão);
 - corpo de até 16 KB.
 
 ## Serviço `systemd`
@@ -99,6 +99,8 @@ Com `TRUST_PROXY=1`, a porta 8787 só responde à própria máquina (`127.0.0.1`
 ## Proxy reverso com HTTPS
 
 O proxy roda na mesma máquina que o servidor e o chama em `127.0.0.1:8787`, o único endereço em que ele escuta com `TRUST_PROXY=1`.
+
+Com uma CDN ou um balanceador de carga na frente do Caddy ou do nginx, "quem conectou" passa a ser esse intermediário, e todos os visitantes que chegam por ele dividem um limite só. Deixe o endereço do ranking fora do proxy da CDN, ou configure o proxy para escrever o endereço do próprio visitante como o último de `X-Forwarded-For`; nenhum dos dois caminhos foi testado.
 
 ### Caddy
 
@@ -178,7 +180,7 @@ Um `ranking.json` que o servidor não lê faz o serviço sair com código 1, sem
 
 4. Suba de novo: `sudo systemctl start darwin-gp-ranking`.
 
-Os pilotos enviados depois da cópia se perdem; quem tiver um deles salvo na página pode enviá-lo de novo. Outros casos:
+Os pilotos enviados depois da cópia saem do ranking de vez: a página guarda que já foram enviados e não oferece enviá-los de novo. Um piloto salvo na página que nunca foi enviado continua podendo ir ao ranking. Outros casos:
 
 - `format 2, this server reads format 1`: o arquivo é de outra versão do servidor. Use o `main.js` da mesma versão.
 - Um `ranking.json.tmp` sobrando é uma gravação interrompida: pode apagar. O `ranking.json` ao lado é o último estado inteiro.
@@ -200,6 +202,8 @@ curl -X PATCH https://ranking.exemplo.com.br/api/pilotos/<id> \
   -H "Content-Type: application/json" \
   -d '{"name":"Lince Sereno 9"}'
 ```
+
+Para tirar um nome ofensivo, renomeie o piloto primeiro e só depois apague: os que descendem dele guardam o nome dele como ancestral, e depois de apagado nenhum pedido muda esse nome.
 
 Apagar (só o administrador):
 
