@@ -52,4 +52,8 @@ describe('the champion to watch', () => {
   it('has a champion for every real circuit on the page', () => {
     for (const id of CHECK_TRACK_IDS) assert.ok(pickChampion(trackById(id), CHAMPIONS, defaultConfig), `${id} has no champion`);
   });
+
+  it('has the universal driver for the drawn tracks on the page', () => {
+    assert.ok(pickChampion(generateTrack(5), CHAMPIONS, defaultConfig), 'no universal driver ships');
+  });
 });

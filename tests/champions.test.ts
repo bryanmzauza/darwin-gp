@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { mergeChampions } from '../scripts/championTools';
+import { mergeChampions, renderChampions } from '../scripts/championTools';
 import { CHAMPIONS, championFor, UNIVERSAL_ID } from '../src/core/champions';
 import { defaultConfig } from '../src/core/config';
 import { CHECK_TRACK_IDS, evaluateCircuit, evaluatePilot } from '../src/core/evaluation';
@@ -51,6 +51,13 @@ describe('shipped champions', () => {
     assert.equal(new Set(ids).size, ids.length, `repeated: ${ids.join(', ')}`);
     for (const id of ids) assert.ok(CHECK_TRACK_IDS.includes(id) || id === UNIVERSAL_ID, `${id} is not a circuit`);
     assert.deepStrictEqual(CHAMPIONS, mergeChampions([], CHAMPIONS));
+  });
+
+  it('is the file renderChampions writes, byte for byte', () => {
+    // The interface the scripts write lives in a string: only this file, type-checked, checks it.
+    // Compared with LF line ends, in case a checkout gives the file CRLF.
+    const text = readFileSync(new URL('../src/core/champions.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    assert.equal(text, renderChampions(CHAMPIONS));
   });
 
   it('stays within 40 KB', () => {
