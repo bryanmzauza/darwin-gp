@@ -18,12 +18,16 @@ export interface ServerConfig {
   workers: number;
   /** Drivers that may wait for a worker before the server says it is busy. */
   queueLimit: number;
+  /** The address it listens on; null for every interface. */
+  host: string | null;
 }
 
 const DEFAULT_PORT = 8787;
 const DEV_DATA_DIR = '.cache/server-data';
 /** 16 waiting with 2 workers is about 12 s in the worst case, below the page's 30 s for a send. */
 const QUEUE_LIMIT = 16;
+/** The IPv4 loopback address, written out: a proxy pointed at it finds it whatever `localhost` resolves to. */
+const LOOPBACK = '127.0.0.1';
 /** Long enough that guessing it is hopeless; visible ASCII, so that it travels in a header as typed. */
 const ADMIN_TOKEN = /^[\x21-\x7e]{24,}$/;
 
@@ -71,7 +75,13 @@ export function readConfig(
   const spare = Math.floor(cores) - 1;
   const workers = Math.min(2, Math.max(1, Number.isFinite(spare) ? spare : 1));
 
-  return { port, dataDir, allowedOrigins, adminToken, trustProxy: trustProxy === '1', workers, queueLimit: QUEUE_LIMIT };
+  // Behind a proxy, the address the limits count is one a header names, so only the proxy, on this
+  // machine, may reach the port: anyone else could name a new address with every request. In dev,
+  // nothing outside this machine needs it. Otherwise every interface, and each connection's own
+  // address is the one counted, which nobody can forge.
+  const host = dev || trustProxy === '1' ? LOOPBACK : null;
+
+  return { port, dataDir, allowedOrigins, adminToken, trustProxy: trustProxy === '1', workers, queueLimit: QUEUE_LIMIT, host };
 }
 
 /**

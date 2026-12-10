@@ -89,6 +89,7 @@ function server(t: TestContext, options: { config?: Partial<ServerConfig>; run?:
     trustProxy: false,
     workers: 2,
     queueLimit: 16,
+    host: null,
     ...options.config,
   };
   const queue = options.queue ?? new CheckQueue(options.run ?? inProcessRun(cfg), 2, 16);

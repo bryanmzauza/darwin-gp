@@ -153,14 +153,15 @@ function start(): void {
     nameRng: createRng(randomBytes(4).readUInt32LE(0)),
   });
   const server = createHttpServer(api, config);
+  const where = config.host === null ? `every interface, port ${config.port}` : `${config.host}:${config.port}`;
   server.once('error', (error) => {
-    stopWith(`cannot listen on port ${config.port}: ${error.message}`);
+    stopWith(`cannot listen on ${where}: ${error.message}`);
     void checks.close();
   });
-  server.listen(config.port, () => {
+  server.listen({ port: config.port, ...(config.host === null ? {} : { host: config.host }) }, () => {
     const count = records.list().length;
     const file = resolve(join(config.dataDir, FILE_NAME));
-    console.log(`Darwin GP ranking on port ${config.port}, ${count} driver${count === 1 ? '' : 's'} in ${file}`);
+    console.log(`Darwin GP ranking on ${where}, ${count} driver${count === 1 ? '' : 's'} in ${file}`);
   });
 
   const stop = (signal: NodeJS.Signals) => {

@@ -6,8 +6,9 @@ Todos os endereços, caminhos e tokens abaixo são exemplos: troque `ranking.exe
 
 ## Requisitos
 
-- Node.js 20 ou mais novo. Nenhum pacote do npm no servidor: o arquivo usa só módulos nativos do Node.
-- Um proxy reverso com HTTPS na frente (Caddy ou nginx, exemplos abaixo).
+- Node.js 20.19 ou mais novo na linha 20, 22.7 ou mais novo na linha 22, ou qualquer versão da 24 em diante. O servidor é um módulo ES num arquivo `.js` sozinho, e as versões anteriores não rodam um arquivo assim sem um `package.json` ao lado.
+- Nenhum pacote do npm no servidor: o arquivo usa só módulos nativos do Node.
+- Um proxy reverso com HTTPS na frente, na mesma máquina (Caddy ou nginx, exemplos abaixo).
 - Memória e processador modestos: cada piloto enviado corre os 12 circuitos em até 2 threads, entre 0,1 e 1,5 s por piloto.
 
 ## Gerar o arquivo do servidor
@@ -19,9 +20,9 @@ npm ci
 npm run build:server
 ```
 
-O resultado é `dist-server/main.js`: o servidor inteiro, com o simulador e o código das threads que recalculam os tempos. Copie só esse arquivo para o servidor, por exemplo para `/opt/darwin-gp/main.js`. A pasta pode trazer também a imagem de prévia da página (`og.jpg`); o servidor não usa.
+O resultado é `dist-server/main.js`: o servidor inteiro, com o simulador e o código das threads que recalculam os tempos. Copie só esse arquivo para o servidor, por exemplo para `/opt/darwin-gp/main.js`, e rode-o com um Node das versões acima (`node --version`). A pasta pode trazer também a imagem de prévia da página (`og.jpg`); o servidor não usa.
 
-Para testar na sua máquina, `npm run server` gera o arquivo em `.cache/server/` e sobe em modo de desenvolvimento: porta 8787, dados em `.cache/server-data/` e páginas de `http://localhost:<porta>` aceitas. A página em `npm run dev` já chama `http://localhost:8787`.
+Para testar na sua máquina, `npm run server` gera o arquivo em `.cache/server/` e sobe em modo de desenvolvimento: `127.0.0.1:8787`, só para a própria máquina, dados em `.cache/server-data/` e páginas de `http://localhost:<porta>` aceitas. A página em `npm run dev` já chama `http://localhost:8787`.
 
 Para atualizar, gere de novo, troque o `main.js` e reinicie o serviço. O arquivo de dados continua o mesmo.
 
@@ -31,7 +32,7 @@ Para atualizar, gere de novo, troque o `main.js` e reinicie o serviço. O arquiv
 - `DATA_DIR`: obrigatória. A pasta do arquivo de dados, `ranking.json`; é criada na primeira gravação.
 - `ALLOWED_ORIGINS`: obrigatória. As origens das páginas que podem chamar a API, separadas por vírgula, sem caminho nem barra no fim, como `https://exemplo.com.br,https://www.exemplo.com.br`.
 - `ADMIN_TOKEN`: opcional. O token de administrador, com pelo menos 24 caracteres ASCII visíveis e sem espaço (`openssl rand -hex 32` gera um). Sem ele, ninguém modera.
-- `TRUST_PROXY`: `1` atrás do proxy, ou ausente. Com `1`, o IP de cada pedido é o último endereço de `X-Forwarded-For`, o que o proxy escreveu; sem ela, é o endereço da conexão.
+- `TRUST_PROXY`: `1` atrás do proxy, ou ausente. Com `1`, o IP de cada pedido é o último endereço de `X-Forwarded-For`, o que o proxy escreveu, e o servidor só escuta em `127.0.0.1`: o proxy precisa rodar na mesma máquina. Sem ela, o servidor escuta em todas as interfaces e o IP é o endereço da conexão.
 
 Uma variável errada faz o servidor sair com código 1 e uma linha dizendo qual. O resto é fixo:
 
@@ -64,6 +65,7 @@ After=network.target
 Type=simple
 User=darwin-gp
 Group=darwin-gp
+# Um Node 20.19+, 22.7+ ou 24+ (veja Requisitos): o da distribuição pode ser mais velho.
 ExecStart=/usr/bin/node /opt/darwin-gp/main.js
 Environment=PORT=8787
 Environment=DATA_DIR=/var/lib/darwin-gp
@@ -90,11 +92,13 @@ sudo systemctl enable --now darwin-gp-ranking
 journalctl -u darwin-gp-ranking -f
 ```
 
-Ao subir, o serviço escreve uma linha como `Darwin GP ranking on port 8787, 3 drivers in /var/lib/darwin-gp/ranking.json`. `systemctl stop` responde os pedidos em andamento e depois fecha as threads.
+Ao subir, o serviço escreve uma linha como `Darwin GP ranking on 127.0.0.1:8787, 3 drivers in /var/lib/darwin-gp/ranking.json`. `systemctl stop` responde os pedidos em andamento e depois fecha as threads.
 
-Não abra a porta 8787 no firewall: o único caminho de fora é o proxy. Com `TRUST_PROXY=1`, quem chegasse direto na porta escreveria o próprio `X-Forwarded-For` e escaparia dos limites por IP.
+Com `TRUST_PROXY=1`, a porta 8787 só responde à própria máquina (`127.0.0.1`): o único caminho de fora é o proxy. Ninguém chega direto nela para escrever o próprio `X-Forwarded-For` e escapar dos limites por IP.
 
 ## Proxy reverso com HTTPS
+
+O proxy roda na mesma máquina que o servidor e o chama em `127.0.0.1:8787`, o único endereço em que ele escuta com `TRUST_PROXY=1`.
 
 ### Caddy
 
@@ -102,7 +106,7 @@ O Caddy pede o certificado sozinho. Ele descarta o `X-Forwarded-For` que vem de 
 
 ```caddyfile
 ranking.exemplo.com.br {
-    reverse_proxy localhost:8787
+    reverse_proxy 127.0.0.1:8787
 }
 ```
 
@@ -123,7 +127,7 @@ server {
     client_max_body_size 32k;
 
     location /api/ {
-        proxy_pass http://localhost:8787;
+        proxy_pass http://127.0.0.1:8787;
         proxy_set_header Host $host;
         # Um endereço só, o de quem conectou: o servidor lê o último da lista.
         proxy_set_header X-Forwarded-For $remote_addr;

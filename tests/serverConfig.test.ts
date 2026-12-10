@@ -28,6 +28,7 @@ describe('server configuration', () => {
       trustProxy: false,
       workers: 2,
       queueLimit: 16,
+      host: '127.0.0.1',
     });
     // The rest of the environment still counts in dev, when it is set.
     const set = accepted(
@@ -61,6 +62,7 @@ describe('server configuration', () => {
       trustProxy: false,
       workers: 2,
       queueLimit: 16,
+      host: null,
     });
     assert.deepEqual(accepted(readConfig(argv(), { ...production, ALLOWED_ORIGINS: 'http://localhost:5181' }, 4)).allowedOrigins, [
       'http://localhost:5181',
@@ -87,6 +89,16 @@ describe('server configuration', () => {
 
     // A mistyped --dev would otherwise start a production server, or ask for its settings.
     refused(readConfig(argv('--dve'), {}, 4), '--dve');
+  });
+
+  it('listens on the loopback address behind a proxy and in dev, on every interface otherwise', () => {
+    // In dev, nothing outside this machine reaches it.
+    assert.equal(accepted(readConfig(argv('--dev'), {}, 4)).host, '127.0.0.1');
+    // Behind a proxy, only the proxy on this machine reaches it: no one else can write the X-Forwarded-For it trusts.
+    assert.equal(accepted(readConfig(argv(), { ...production, TRUST_PROXY: '1' }, 4)).host, '127.0.0.1');
+    assert.equal(accepted(readConfig(argv('--dev'), { TRUST_PROXY: '1' }, 4)).host, '127.0.0.1');
+    // Without one, the address of each connection is the client's own, and nothing can be forged.
+    assert.equal(accepted(readConfig(argv(), production, 4)).host, null);
   });
 
   it('uses one or two workers', () => {
