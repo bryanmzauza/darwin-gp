@@ -259,6 +259,7 @@ function showCircuit(champion: ChampionPick | null): void {
 }
 
 function changeTrack(track: Track): void {
+  moveOn();
   trainer.setTrack(track);
   const champion = championOnScreen();
   // A watched driver goes along, from the line: it always races on the circuit on screen. A
@@ -435,6 +436,24 @@ let watching: WatchRun | null = null;
  * driver of the online ranking; null while nobody is watched.
  */
 let watchedKind: 'saved' | 'champion' | 'ranking' | null = null;
+/**
+ * Counts the changes of what the screen runs: a driver put on it, another circuit, the training
+ * brought back, given another algorithm or started over (all of which go through stopWatching), a
+ * click on a ranked row. A ranked driver's brain comes from the server up to seconds after its
+ * click: an answer that finds the count moved is dropped, so that it never undoes what the visitor
+ * did meanwhile.
+ */
+let screenTurn = 0;
+/** The turn of the ranked driver being asked for, while the ranking says so; null otherwise. */
+let rankedPending: number | null = null;
+
+/** What the screen runs changes: a ranked driver still on its way no longer acts, and the ranking stops saying it is coming. */
+function moveOn(): void {
+  screenTurn++;
+  if (rankedPending === null) return;
+  rankedPending = null;
+  rankingPanel.say(null);
+}
 const watchBanner = $('watch-banner');
 const watchLabel = $('watch-label');
 const followBadge = $<HTMLButtonElement>('follow-badge');
@@ -522,6 +541,7 @@ function showFocus(): void {
 
 /** Puts `genome` alone on the circuit on screen, from the line; the training waits where it is. */
 function watchGenome(genome: Float32Array, label: string): void {
+  moveOn();
   follow(null);
   watching = new WatchRun(genome, label, trainer.track, cfg);
   // The traces on screen were another car's, and the camera cuts to this one.
@@ -554,6 +574,9 @@ function watchChampion(): void {
 
 /** Back to the training, where it was left. */
 function stopWatching(): void {
+  // Before the check: with nothing watched, a click that brings the training back (an algorithm, a
+  // start over) still drops a ranked driver on its way.
+  moveOn();
   if (!watching) return;
   watching = null;
   watchedKind = null;
@@ -1012,18 +1035,21 @@ const pilotsController: PilotsController = new PilotsController({
 
 // ---------- Ranking: the drivers every visitor sent, timed by the server ----------
 
-/** Counts the clicks on ranked rows: only the last one acts once its driver comes. */
-let rankedClicks = 0;
-
 /**
- * Asks the server for a ranked driver's brain and hands it to `run`, with the driver's name. When
- * it does not come, or does not race in this simulator, the ranking says so and nothing changes.
+ * Asks the server for a ranked driver's brain and hands it to `run`, with the driver's name; the
+ * ranking says the driver is coming meanwhile. When it does not come, or does not race in this
+ * simulator, the ranking says so and nothing changes. When the visitor moved on before it came
+ * (another ranked row, a driver watched, the training brought back or started over), it is dropped.
  */
 async function withRanked(ref: { id: string; name: string }, run: (genome: Float32Array, name: string) => void): Promise<void> {
   if (!rankingClient) return;
-  const click = ++rankedClicks;
+  moveOn();
+  const turn = screenTurn;
+  rankedPending = turn;
+  rankingPanel.say('ranking.fetching');
   const outcome = await rankingClient.pilot(ref.id);
-  if (click !== rankedClicks) return;
+  if (turn !== screenTurn) return;
+  rankedPending = null;
   if (!outcome.ok) {
     rankingPanel.say('ranking.failedUnavailable');
     return;
@@ -1033,6 +1059,7 @@ async function withRanked(ref: { id: string; name: string }, run: (genome: Float
     rankingPanel.say('ranking.cannotRun');
     return;
   }
+  rankingPanel.say(null);
   run(genome, outcome.value.name);
 }
 
@@ -1044,8 +1071,19 @@ const rankingPanel: RankingPanel = new RankingPanel($('ranking'), rankingClient,
       // Below 1200 px the ranking lies far under the view: the view comes into sight.
       if (narrow.matches) scrollToSight(trackWrap, 'nearest');
     }),
-  // Its ranking id is declared as the ancestor of every driver this training sends.
-  trainFrom: (ref) => void withRanked(ref, (genome, name) => restartFrom(genome, { id: `ranking:${ref.id}`, name, rankingId: ref.id })),
+  trainFrom: (ref) => {
+    // The second click was asked for exactly when the champion was not saved at the first: one that
+    // appears while the driver comes was never confirmed, and is not dropped without it.
+    const confirmed = pilotsPanel.championUnsaved;
+    void withRanked(ref, (genome, name) => {
+      if (pilotsPanel.championUnsaved && !confirmed) {
+        rankingPanel.say('ranking.championAppeared');
+        return;
+      }
+      // Its ranking id is declared as the ancestor of every driver this training sends.
+      restartFrom(genome, { id: `ranking:${ref.id}`, name, rankingId: ref.id });
+    });
+  },
   // The ones this browser sent: a copy of a brain ranked already (no token) is its first sender's.
   mine: () => new Set(pilotStore.list().flatMap((pilot) => (pilot.ranking?.token ? [pilot.ranking.id] : []))),
   championUnsaved: () => pilotsPanel.championUnsaved,

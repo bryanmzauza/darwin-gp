@@ -63,7 +63,10 @@ export class RankingPanel {
   private loading = false;
   /** Why the last answer did not come, until the next one. */
   private failure: RankingFailure | null = null;
-  /** What became of the last click on a row (its driver did not come, or does not run here), until the next load. */
+  /**
+   * What became of the last click on a row (its driver is coming, did not come, does not run here),
+   * until the next load.
+   */
   private note: TextKey | null = null;
   /** Counts the loads: only the answer to the last one is shown. */
   private loads = 0;
@@ -118,8 +121,8 @@ export class RankingPanel {
     this.draw();
   }
 
-  /** Says what became of the last click on a row: `ranking.cannotRun`, or that the ranking did not answer. */
-  say(key: TextKey): void {
+  /** Says what became of the last click on a row, as main.ts learns it; null takes the note away. */
+  say(key: TextKey | null): void {
     this.note = key;
     this.showStatus();
   }

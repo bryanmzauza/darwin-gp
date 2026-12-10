@@ -197,6 +197,8 @@ export const pt = {
   'ranking.mine': 'Seu',
   'ranking.lap': '{lap} · {gap} da pole',
   'ranking.cannotRun': 'Este piloto não roda nesta versão da página.',
+  'ranking.fetching': 'Buscando o piloto no ranking…',
+  'ranking.championAppeared': 'Um campeão novo, ainda não salvo, apareceu nesse meio-tempo: clique de novo em Treinar a partir deste.',
   // Sending a saved driver from My drivers, and what became of it
   'ranking.send': 'Enviar ao ranking',
   'ranking.sending': 'Enviando…',
@@ -554,6 +556,8 @@ export const en: Record<TextKey, string> = {
   'ranking.mine': 'Yours',
   'ranking.lap': '{lap} · {gap} from pole',
   'ranking.cannotRun': 'This driver does not run in this version of the page.',
+  'ranking.fetching': 'Fetching the driver from the ranking…',
+  'ranking.championAppeared': 'A new champion, not saved yet, appeared meanwhile: click Train from this one again.',
   // Sending a saved driver from My drivers, and what became of it
   'ranking.send': 'Send to the ranking',
   'ranking.sending': 'Sending…',
