@@ -9,7 +9,7 @@
  * A file it cannot read stops the server at the start instead of starting it empty, since the
  * first write would then replace every stored driver with nothing.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHECK_TRACK_IDS, type CircuitResult } from '../src/core/evaluation';
 import type { RankedEntry } from '../src/core/ranking';
@@ -122,16 +122,44 @@ export class PilotRecords {
    */
   private commit(pilots: readonly PilotRecord[], nextSeq: number): void {
     const data: DataFile = { format: FORMAT, nextSeq, pilots };
+    const text = `${JSON.stringify(data)}\n`;
     const tmp = `${this.file}.tmp`;
     try {
       mkdirSync(this.dir, { recursive: true });
-      writeFileSync(tmp, `${JSON.stringify(data)}\n`);
+      // The data is on disk before the rename points the file at it: after a power loss the disk
+      // could otherwise hold the rename without the data, an empty file. 0o600: it keeps token hashes.
+      const fd = openSync(tmp, 'w', 0o600);
+      try {
+        writeFileSync(fd, text);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
       renameSync(tmp, this.file);
     } catch (error) {
       throw new Error(`cannot write ${this.file}: ${(error as Error).message}`, { cause: error });
     }
+    syncFolder(this.dir);
     this.pilots = frozen(pilots);
     this.nextSeq = nextSeq;
+  }
+}
+
+/**
+ * Puts the folder's rename itself on disk. Best effort, so a failure is ignored: the new file is
+ * whole on disk already, at worst a power loss brings back the old one, and Windows cannot open a
+ * folder to sync it.
+ */
+function syncFolder(dir: string): void {
+  try {
+    const fd = openSync(dir, 'r');
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    // Nothing to do: see above.
   }
 }
 
