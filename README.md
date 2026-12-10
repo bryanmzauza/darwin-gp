@@ -343,7 +343,7 @@ Os doze circuitos têm campeão. Os escolhidos vieram das gerações 368 a 400, 
 | Ímola | 87.900 s | 75.000 s | +17.2% |
 | Bahrein | 98.833 s | 90.000 s | +9.8% |
 
-Os campeões ficam de 9,6% (Monza) a 22,3% (Mônaco e Circuito das Américas) acima da pole. Em Spielberg e no Bahrein eles já são mais rápidos que o piloto de referência (72,7 s contra 72,9 s, e 98,8 s contra 99,3 s), só com os sensores.
+Os campeões ficam de 9,6% (Monza) a 22,3% (Mônaco e Circuito das Américas) acima da pole. Em Spielberg, em Zandvoort e no Bahrein eles já são mais rápidos que o piloto de referência (72,7 s contra 72,9 s, 81,8 s contra 82,3 s e 98,8 s contra 99,3 s), só com os sensores.
 
 **O piloto universal.** `npm run universal -- --holdout <circuito>` treina um piloto só em onze circuitos e deixa o décimo segundo de fora: ele só vê esse circuito na conferência. O treino também é da estratégia evolutiva com 60 carros, por 300 gerações, na seed 1. A cada geração, os mesmos 60 pilotos correm em cada um dos onze circuitos, e a pontuação de cada um é a soma das onze. Cada nova melhor soma vira candidato. No fim, cada candidato corre sozinho nos onze, e fica o melhor ali (mais circuitos completados, depois a menor diferença média para a pole), sem olhar o circuito de fora. O escolhido é conferido então nos doze circuitos e em 20 pistas sorteadas (`seed-1` a `seed-20`) em que nenhum treino correu. Ele só entra no arquivo se completar pelo menos 8 dos 12 circuitos, o de fora incluído, e se for melhor que o universal já gravado: mais pistas sorteadas completadas, depois o resultado nos doze.
 
