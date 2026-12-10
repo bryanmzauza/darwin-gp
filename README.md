@@ -20,7 +20,7 @@ npm run build            # versão estática em dist/
 npm run reference        # piloto de referência: uma volta em cada circuito, comparada com a pole
 npm run bench            # comparação dos algoritmos em várias seeds, sem interface
 npm run champions        # treina de novo o campeão de cada circuito e o grava em src/core/champions.ts
-npm run universal        # treina de novo o piloto universal, com um circuito de fora do treino (--holdout)
+npm run universal -- --holdout interlagos  # treina de novo o piloto universal, com Interlagos fora do treino
 npm run import:circuits  # baixa as fontes e refaz os dados dos circuitos (os prontos já estão no repositório)
 ```
 
@@ -330,18 +330,18 @@ Os doze circuitos têm campeão. Os escolhidos vieram das gerações 368 a 400, 
 
 | Circuito | Volta do campeão | Pole de referência | Diferença |
 |---|---|---|---|
-| Interlagos | 80.800 s | 70.000 s | +15.4% |
-| Monza | 86.567 s | 79.000 s | +9.6% |
-| Spa-Francorchamps | 121.367 s | 101.000 s | +20.2% |
-| Silverstone | 103.850 s | 85.000 s | +22.2% |
-| Mônaco | 85.633 s | 70.000 s | +22.3% |
-| Spielberg | 72.733 s | 64.000 s | +13.6% |
-| Zandvoort | 81.833 s | 69.000 s | +18.6% |
-| Circuito das Américas | 112.550 s | 92.000 s | +22.3% |
-| Barcelona | 83.517 s | 71.000 s | +17.6% |
-| Hungaroring | 91.100 s | 75.000 s | +21.5% |
-| Ímola | 87.900 s | 75.000 s | +17.2% |
-| Bahrein | 98.833 s | 90.000 s | +9.8% |
+| Interlagos | 80,800 s | 70 s | +15,4% |
+| Monza | 86,567 s | 79 s | +9,6% |
+| Spa-Francorchamps | 121,367 s | 101 s | +20,2% |
+| Silverstone | 103,850 s | 85 s | +22,2% |
+| Mônaco | 85,633 s | 70 s | +22,3% |
+| Spielberg | 72,733 s | 64 s | +13,6% |
+| Zandvoort | 81,833 s | 69 s | +18,6% |
+| Circuito das Américas | 112,550 s | 92 s | +22,3% |
+| Barcelona | 83,517 s | 71 s | +17,6% |
+| Hungaroring | 91,100 s | 75 s | +21,5% |
+| Ímola | 87,900 s | 75 s | +17,2% |
+| Bahrein | 98,833 s | 90 s | +9,8% |
 
 Os campeões ficam de 9,6% (Monza) a 22,3% (Mônaco e Circuito das Américas) acima da pole. Em Spielberg, em Zandvoort e no Bahrein eles já são mais rápidos que o piloto de referência (72,7 s contra 72,9 s, 81,8 s contra 82,3 s e 98,8 s contra 99,3 s), só com os sensores.
 
@@ -351,9 +351,9 @@ Foram três rodadas, cada uma com um circuito de fora. A diferença para a pole 
 
 | Fora do treino | Circuitos completados | O de fora | Pistas sorteadas | Acima da pole, em média | Entrou |
 |---|---|---|---|---|---|
-| Mônaco | 11 de 12 | não completou | 20 de 20 | 61.7% | não |
-| Spa-Francorchamps | 11 de 12 | não completou | 18 de 20 | 47.5% | não |
-| Interlagos | 12 de 12 | completou, em 94.617 s (+35.2% sobre a pole) | 18 de 20 | 32.8% | sim |
+| Mônaco | 11 de 12 | não completou | 20 de 20 | 61,7% | não |
+| Spa-Francorchamps | 11 de 12 | não completou | 18 de 20 | 47,5% | não |
+| Interlagos | 12 de 12 | completou, em 94,617 s (+35,2% sobre a pole) | 18 de 20 | 32,8% | sim |
 
 As rodadas sem Mônaco e sem Spa completaram os onze circuitos do treino, mas não o de fora, e por isso não entraram, mesmo a sem Mônaco tendo completado as 20 pistas sorteadas. A rodada sem Interlagos completou os doze, Interlagos incluído, e é o piloto universal que vem com a página: é ele que corre nas pistas sorteadas.
 
@@ -366,7 +366,7 @@ npm run universal -- --holdout spa
 npm run universal -- --holdout interlagos
 ```
 
-Os 48 treinos dos campeões levam por volta de uma hora em 12 threads, e cada rodada do universal, que usa uma thread por circuito do treino, uns 22 minutos. O resultado não depende do número de threads dos campeões (`--workers`) nem da ordem das rodadas do universal. Outras opções: `--track`, `--seeds` e `--generations` nos campeões; `--generations` e `--seed` no universal. Uma `BRAIN_VERSION` nova pede treinar todos de novo: um campeão de outra versão do simulador não roda mais, e a página esconde o botão até ele ser treinado de novo.
+Os 48 treinos dos campeões levam por volta de 1h15 em 12 threads, e cada rodada do universal, que usa uma thread por circuito do treino, uns 22 minutos. O resultado não depende do número de threads dos campeões (`--workers`) nem da ordem das rodadas do universal. Outras opções: `--track`, `--seeds` e `--generations` nos campeões; `--generations` e `--seed` no universal. Uma `BRAIN_VERSION` nova pede treinar todos de novo: um campeão de outra versão do simulador não roda mais, e a página esconde o botão até ele ser treinado de novo.
 
 ## Estrutura
 
