@@ -1,14 +1,11 @@
 import { CHAMPIONS } from './core/champions';
 import { defaultConfig } from './core/config';
-import { encodeGenome } from './core/genomeCodec';
 import { ghostPose, type GhostPose } from './core/ghost';
-import { generateName } from './core/names';
 import { createRng } from './core/rng';
 import { inputKeys, isOut, scoreCar, type Car, type Episode } from './core/simulation';
 import type { Track } from './core/track';
 import { circuits, DEFAULT_TRACK_ID, generateTrack, trackById } from './core/tracks';
 import { Trainer, type GenerationRecord } from './core/trainer';
-import { BRAIN_VERSION } from './core/version';
 import { algorithms, type AlgorithmId } from './evolution';
 import { decimal, formatLap, liveryColors } from './ui/canvas';
 import { pickChampion, type ChampionPick } from './ui/championChoice';
@@ -22,8 +19,9 @@ import { Minimap } from './ui/minimap';
 import { HistoryChart } from './ui/historyChart';
 import type { MapExtras } from './ui/mapMarks';
 import { NetworkView } from './ui/networkView';
+import { PilotsController } from './ui/pilotsController';
 import { PilotsPanel } from './ui/pilotsPanel';
-import { MAX_PILOTS, PILOTS_KEY, pilotGenome, PilotStore, type SavedPilot } from './ui/pilotStore';
+import { pilotGenome, PilotStore, type SavedPilot } from './ui/pilotStore';
 import { TrackRenderer } from './ui/renderer';
 import { shortcutFor } from './ui/shortcuts';
 import { Sparkline } from './ui/sparkline';
@@ -200,7 +198,7 @@ function onGeneration(record: GenerationRecord): void {
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
   // The generation may have crowned a new champion, or the first one.
-  refreshSaveState();
+  pilotsController.refreshSaveState();
 }
 
 // ---------- Controls ----------
@@ -277,7 +275,7 @@ function changeTrack(track: Track): void {
   log(learned ? 'log.trackLearned' : 'log.track', { name: () => trackName(track) });
   showCircuit(champion);
   // A new circuit has no champion yet: nothing to save until a generation ends there.
-  refreshSaveState();
+  pilotsController.refreshSaveState();
 }
 
 $('new-track').addEventListener('click', () => {
@@ -292,14 +290,6 @@ const population = $<HTMLSelectElement>('population');
 // Some browsers restore a form control's value on reload; the trainer is what decides.
 population.value = String(trainer.popSize);
 
-/**
- * The saved driver this training started from, written into every driver saved from it. Only a
- * start from zero clears it: another circuit or algorithm goes on from the same driver. Its name
- * follows the driver's renames while it is in the list (`refreshLineage`), so that once deleted it
- * still goes by its last one.
- */
-let lineage: { id: string; name: string } | null = null;
-
 /** Clears what the last training left on screen, once the training has started over. */
 function clearTraining(): void {
   telemetry.clear();
@@ -310,14 +300,14 @@ function clearTraining(): void {
   clearLog();
   historyChart.draw(trainer.history);
   sparkline.draw(trainer.history);
-  refreshSaveState();
+  pilotsController.refreshSaveState();
 }
 
 function restart(): void {
   // Starting over changes the training: the training comes back on screen.
   stopWatching();
   trainer.reset(Number(population.value));
-  lineage = null;
+  pilotsController.startedFresh();
   clearTraining();
 }
 
@@ -330,7 +320,7 @@ function trainFrom(pilot: SavedPilot): void {
   clearTraining();
   // After the log is cleared: this is the new training's first entry.
   log('log.trainFrom', { name: pilot.name });
-  lineage = { id: pilot.id, name: pilot.name };
+  pilotsController.startedFrom({ id: pilot.id, name: pilot.name });
   // Below 1200 px the list of drivers lies far under the view: the view, where the new training
   // races, comes into sight.
   if (narrow.matches) scrollToSight(trackWrap, 'nearest');
@@ -975,88 +965,29 @@ const timeChecks = new TimeChecks(cfg, {
   },
 });
 const pilotsPanel = new PilotsPanel($('pilots'), pilotStore, timeChecks, cfg, {
-  save: savePilot,
-  changed: () => {
-    refreshLineage();
-    refreshSaveState();
-  },
+  save: () => pilotsController.save(),
+  changed: () => pilotsController.listChanged(),
   watch: startWatching,
   trainFrom,
 });
-/** Names are drawn apart from the training's random numbers: saving must not change the training a seed gives. */
-const nameRng = createRng(Math.floor(Math.random() * 2 ** 32));
-
-function savePilot(): void {
-  const champion = trainer.champion;
-  if (!champion) return;
-  const saved = pilotStore.list();
-  const taken = new Set(saved.map((pilot) => pilot.name));
-  // The champion may come from before an algorithm switch: its own generation says which one trained it.
-  const record = trainer.history.find((entry) => entry.generation === champion.generation);
-  const pilot: SavedPilot = {
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`,
-    name: generateName(nameRng, taken),
-    genome: encodeGenome(champion.genome),
-    brainVersion: BRAIN_VERSION,
-    algorithm: record?.algorithm ?? trainer.algorithm,
-    trackId: trainer.track.id,
-    generation: champion.generation,
-    savedAt: new Date().toISOString(),
-  };
-  // By its last name, which `lineage` follows: the one it has now, or the one it had when deleted.
-  if (lineage) pilot.ancestor = { id: lineage.id, name: lineage.name };
-  const outcome = pilotStore.add(pilot);
-  pilotsPanel.notice(outcome, pilot.name);
-  if (outcome !== 'full') timeChecks.enqueue(pilot.id, champion.genome);
-  pilotsPanel.render();
-  refreshSaveState();
-}
-
-/** The Save button's state, from the champion and the list as they stand now. */
-function refreshSaveState(): void {
-  const champion = trainer.champion;
-  if (!champion) {
-    pilotsPanel.setSaveState('wait');
-    return;
-  }
-  const pilots = pilotStore.list();
-  const genome = encodeGenome(champion.genome);
-  if (pilots.some((pilot) => pilot.genome === genome)) pilotsPanel.setSaveState('done');
-  else pilotsPanel.setSaveState(pilots.length >= MAX_PILOTS ? 'full' : 'ready');
-}
-
-/**
- * The list changed, here or in another tab: the training's ancestor takes the name it has now,
- * while it is still listed. Once deleted it keeps the last one seen.
- */
-function refreshLineage(): void {
-  const ancestor = lineage;
-  if (!ancestor) return;
-  const listed = pilotStore.list().find((pilot) => pilot.id === ancestor.id);
-  if (listed) ancestor.name = listed.name;
-}
-
-/** Puts in the queue every driver that can race here and has no times yet. */
-function queueUnchecked(): void {
-  for (const pilot of pilotStore.list()) {
-    if (pilot.results) continue;
-    const genome = pilotGenome(pilot, cfg);
-    if (genome) timeChecks.enqueue(pilot.id, genome);
-  }
-}
-
-// Another tab of the page saved, renamed or deleted a driver (a null key: it cleared the storage).
-window.addEventListener('storage', (event) => {
-  if (event.key !== PILOTS_KEY && event.key !== null) return;
-  queueUnchecked();
-  refreshLineage();
-  pilotsPanel.render();
-  refreshSaveState();
+const pilotsController = new PilotsController({
+  store: pilotStore,
+  checks: timeChecks,
+  view: pilotsPanel,
+  training: trainer,
+  cfg,
+  // Names are drawn apart from the training's random numbers: saving must not change the training a seed gives.
+  nameRng: createRng(Math.floor(Math.random() * 2 ** 32)),
+  now: () => new Date(),
+  newId: () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`,
 });
 
-queueUnchecked();
+// Another tab of the page saved, renamed or deleted a driver.
+window.addEventListener('storage', (event) => pilotsController.storageChanged(event.key));
+
+pilotsController.queueUnchecked();
 pilotsPanel.render();
-refreshSaveState();
+pilotsController.refreshSaveState();
 
 // ---------- Main loop ----------
 
