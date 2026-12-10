@@ -567,4 +567,83 @@ describe('pilots controller', () => {
     await controller.send(fresh.id);
     assert.equal('ancestorId' in (server.sent.at(-1)?.body as Record<string, unknown>), false);
   });
+
+  it('declares a sent driver as the ancestor of a training started from it, without being handed its ranking id', async () => {
+    const server = rankingServer();
+    const { store, training, controller, listed } = setup(stored([pilot('a')]), server.client);
+    training.history = [{ generation: 4, algorithm: 'genetic' }];
+    // The click comes from the row drawn before the send: no ranking entry, and the name it had then.
+    const clicked = listed('a')!;
+    server.replies.push(() => accepted('AbCdEfGhIjKl', 'Lontra Serena a', 1, 'fake-edit-token-0000'));
+    await controller.send('a');
+    store.update('a', { name: 'Lince Sereno 9' });
+
+    controller.startedFrom({ id: clicked.id, name: clicked.name });
+    // The list as it stands now has the last word on both.
+    assert.deepEqual(controller.lineage, { id: 'a', name: 'Lince Sereno 9', rankingId: 'AbCdEfGhIjKl' });
+    training.champion = { genome: golden, generation: 4 };
+    controller.save();
+    const [child] = store.list();
+    assert.deepEqual(child.ancestor, { id: 'a', name: 'Lince Sereno 9', rankingId: 'AbCdEfGhIjKl' });
+    server.replies.push(() => accepted('MnOpQrStUvWx', child.name, 2, 'fake-edit-token-1111'));
+    await controller.send(child.id);
+    assert.equal((server.sent.at(-1)?.body as Record<string, unknown>).ancestorId, 'AbCdEfGhIjKl');
+
+    // A ranked driver is not in the list: the ranking id the page hands in stays.
+    controller.startedFrom({ id: 'ranking:QrStUvWxYzAb', name: 'Coruja Atenta 4', rankingId: 'QrStUvWxYzAb' });
+    assert.deepEqual(controller.lineage, { id: 'ranking:QrStUvWxYzAb', name: 'Coruja Atenta 4', rankingId: 'QrStUvWxYzAb' });
+    // A saved driver not sent: no ranking id, and no empty key for one.
+    controller.startedFrom({ id: child.id, name: child.name, rankingId: undefined });
+    assert.deepEqual(controller.lineage, { id: child.id, name: child.name, rankingId: 'MnOpQrStUvWx' });
+    controller.startedFrom({ id: 'gone', name: 'Lobo Veloz 2', rankingId: undefined });
+    assert.deepEqual(controller.lineage, { id: 'gone', name: 'Lobo Veloz 2' });
+  });
+
+  it('follows a rename made while the driver was being sent', async () => {
+    const server = rankingServer();
+    const { store, controller, notes, listed } = setup(stored([pilot('a'), pilot('b'), pilot('c')]), server.client);
+
+    // Renamed in the section while the send is under way: the ranking has no entry to rename yet.
+    let answer!: (response: Response) => void;
+    server.replies.push(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const sending = controller.send('a');
+    await settle();
+    store.update('a', { name: 'Lince Sereno 9' });
+    await controller.renamed('a', 'Lince Sereno 9');
+    assert.equal(server.sent.length, 1);
+    // The ranking took the name that was sent; once the token is in hand, the new name follows.
+    server.replies.push(() => json(200, { pilot: ranked('AbCdEfGhIjKl', 'Lince Sereno 9') }));
+    answer(accepted('AbCdEfGhIjKl', 'Lontra Serena a', 3, 'fake-edit-token-0000'));
+    await sending;
+    assert.equal(server.sent.length, 2);
+    const [, patch] = server.sent;
+    assert.equal(patch.method, 'PATCH');
+    assert.equal(patch.url, 'http://localhost:8787/api/pilotos/AbCdEfGhIjKl');
+    assert.equal(patch.headers.get('Authorization'), 'Bearer fake-edit-token-0000');
+    assert.deepEqual(patch.body, { name: 'Lince Sereno 9' });
+    assert.deepEqual(listed('a')?.ranking, { id: 'AbCdEfGhIjKl', name: 'Lince Sereno 9', token: 'fake-edit-token-0000' });
+
+    // The same, with the rename refused: the note says the ranking keeps the name it was sent with.
+    server.replies.push(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const refused = controller.send('b');
+    await settle();
+    store.update('b', { name: 'Lobo Veloz 2' });
+    server.replies.push(() => json(503, { error: 'busy' }));
+    answer(accepted('MnOpQrStUvWx', 'Lontra Serena b', 4, 'fake-edit-token-1111'));
+    await refused;
+    assert.deepEqual(listed('b')?.ranking, { id: 'MnOpQrStUvWx', name: 'Lontra Serena b', token: 'fake-edit-token-1111' });
+
+    // No rename here: a name the server chose itself is the ranking's, and nothing is asked of it.
+    server.replies.push(() => accepted('QrStUvWxYzAb', 'Coruja Atenta 4', 5, 'fake-edit-token-2222'));
+    await controller.send('c');
+    assert.equal(server.sent.length, 5);
+    assert.deepEqual(listed('c')?.ranking, { id: 'QrStUvWxYzAb', name: 'Coruja Atenta 4', token: 'fake-edit-token-2222' });
+
+    assert.deepEqual(notes(), [
+      { kind: 'sent', name: 'Lontra Serena a', position: 3 },
+      { kind: 'sent', name: 'Lontra Serena b', position: 4 },
+      { kind: 'renamedHereOnly', name: 'Lontra Serena b' },
+      { kind: 'sent', name: 'Coruja Atenta 4', position: 5 },
+    ]);
+  });
 });

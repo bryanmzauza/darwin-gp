@@ -321,7 +321,8 @@ function trainFrom(pilot: SavedPilot): void {
   clearTraining();
   // After the log is cleared: this is the new training's first entry.
   log('log.trainFrom', { name: pilot.name });
-  pilotsController.startedFrom({ id: pilot.id, name: pilot.name });
+  // A driver sent already is declared to the ranking as the ancestor of what this training sends.
+  pilotsController.startedFrom({ id: pilot.id, name: pilot.name, rankingId: pilot.ranking?.id });
   // Below 1200 px the list of drivers lies far under the view: the view, where the new training
   // races, comes into sight.
   if (narrow.matches) scrollToSight(trackWrap, 'nearest');

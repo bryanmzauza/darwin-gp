@@ -164,7 +164,11 @@ export class PilotsController {
    * driver sent already passes its ranking id; a ranked one passes its own, with `ranking:` + it as id.
    */
   startedFrom(ancestor: Lineage): void {
-    this.ancestor = { ...ancestor };
+    const { id, name, rankingId } = ancestor;
+    this.ancestor = rankingId === undefined ? { id, name } : { id, name, rankingId };
+    // The click may come from a row drawn before the driver was sent or renamed, here or in another
+    // tab: the list as it stands now has the last word, so a sent driver is always declared.
+    this.refreshLineage();
   }
 
   /** The training started over from zero: the drivers saved from now on descend from none. */
@@ -213,6 +217,10 @@ export class PilotsController {
       // The training may descend from this driver: the drivers saved from now on carry its ranking id.
       this.refreshLineage();
       view.render();
+      // Renamed here while it was on its way: the ranking had no entry to rename then, and took the
+      // name that was sent. Compared with that name, not the ranking's: a name the server chose
+      // itself is no rename of the visitor's.
+      if (now && now.name !== body.name) await this.renamed(id, now.name);
     } finally {
       this.sending.delete(id);
     }
