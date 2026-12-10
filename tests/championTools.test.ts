@@ -8,6 +8,7 @@ import {
   pickUniversal,
   renderChampions,
   sumScores,
+  writesUniversal,
   type Candidate,
   type UniversalCandidate,
   type UniversalReport,
@@ -50,6 +51,9 @@ const universal = (results: CircuitResult[], generation: number): UniversalCandi
 
 /** The eleven circuits a universal driver trains on when monaco is the one left out. */
 const trainedWithoutMonaco = CHECK_TRACK_IDS.filter((id) => id !== 'monaco');
+
+/** A universal driver checked as the script checks one: on the real circuits, and on the drawn tracks. */
+const report = (results: CircuitResult[], drawnCompleted: number): UniversalReport => ({ results, drawnCompleted });
 
 /** A candidate that differs from the others only by its lap, its seed and its generation. */
 const candidate = (lapTime: number | null, seed = 1, generation = 10): Candidate => ({
@@ -159,7 +163,6 @@ describe('the universal driver', () => {
   });
 
   it('prefers the universal driver that finishes more drawn tracks, then the closer to pole', () => {
-    const report = (results: CircuitResult[], drawnCompleted: number): UniversalReport => ({ results, drawnCompleted });
     const moreDrawn = report(resultsOn(CHECK_TRACK_IDS, 0.3), 15);
     const fewerDrawn = report(resultsOn(CHECK_TRACK_IDS, 0.1), 12);
     assert.ok(compareUniversal(moreDrawn, fewerDrawn) < 0);
@@ -172,5 +175,54 @@ describe('the universal driver', () => {
     const oneShort = report(resultsOn(CHECK_TRACK_IDS.slice(1), 0.05), 12);
     assert.deepStrictEqual([oneShort, far, close].sort(compareUniversal), [close, far, oneShort]);
     assert.equal(compareUniversal(close, report(resultsOn(CHECK_TRACK_IDS, 0.1), 12)), 0);
+  });
+});
+
+/** Stands for the script checking the file's universal driver again: gives `held`, and counts its calls. */
+function checker(held: UniversalReport | null) {
+  const counted = {
+    calls: 0,
+    check: (): UniversalReport | null => {
+      counted.calls++;
+      return held;
+    },
+  };
+  return counted;
+}
+
+describe('writing the universal driver', () => {
+  const passing = report(resultsOn(CHECK_TRACK_IDS), 12);
+  // Completes the eleven it trained on and every drawn track, but not monaco, the one it never saw.
+  const failing = report(resultsOn(trainedWithoutMonaco), 20);
+  const held = entry(UNIVERSAL_ID);
+  const stale: ChampionEntry = { ...held, brainVersion: '1' };
+
+  it('writes one that passes when the file holds none', () => {
+    assert.equal(writesUniversal(passing, 'monaco', undefined, '2', checker(null).check), true);
+  });
+
+  it('writes over the one of this simulator only if it does better', () => {
+    const worse = checker(report(resultsOn(CHECK_TRACK_IDS), 10));
+    assert.equal(writesUniversal(passing, 'monaco', held, '2', worse.check), true);
+    assert.equal(worse.calls, 1);
+    assert.equal(writesUniversal(passing, 'monaco', held, '2', checker(report(resultsOn(CHECK_TRACK_IDS), 15)).check), false);
+    // A tie keeps the one already there.
+    assert.equal(writesUniversal(passing, 'monaco', held, '2', checker(passing).check), false);
+    // One whose genome no longer reads back leaves nothing to beat.
+    assert.equal(writesUniversal(passing, 'monaco', held, '2', checker(null).check), true);
+  });
+
+  it('never writes one that fails, whatever the file holds', () => {
+    for (const current of [undefined, held, stale]) {
+      assert.equal(writesUniversal(failing, 'monaco', current, '2', checker(report(resultsOn([]), 0)).check), false);
+    }
+  });
+
+  it('treats one of another brainVersion as absent, without racing it', () => {
+    // However well it once did: it no longer drives the way it did when it was trained.
+    const strong = checker(report(resultsOn(CHECK_TRACK_IDS, 0.05), 20));
+    assert.equal(writesUniversal(passing, 'monaco', stale, '2', strong.check), true);
+    assert.equal(strong.calls, 0);
+    assert.equal(writesUniversal(failing, 'monaco', stale, '2', strong.check), false);
   });
 });

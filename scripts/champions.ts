@@ -14,7 +14,8 @@
  *
  * The new champions are merged into the ones the file holds: circuits left out of `--track` keep
  * theirs, and so does the universal driver; a circuit where no driver completed its race gets no
- * new champion. `--out <file>` writes elsewhere (default: src/core/champions.ts), and
+ * new champion. Any entry of another BRAIN_VERSION is dropped instead, whatever circuits the run
+ * trains. `--out <file>` writes elsewhere (default: src/core/champions.ts), and
  * `--json <file>` also writes every seed's best. On Windows give both paths relative to the
  * project: npm mangles an absolute path with spaces, even in quotes. Seeds run in parallel on
  * worker threads (`--workers`, default: one per core but one); the result is the same with any
@@ -85,7 +86,8 @@ async function main(option: (name: string, fallback: string) => string): Promise
   const tracks = option('track', CHECK_TRACK_IDS.join(',')).split(',');
   const seeds = Number(option('seeds', '4'));
   const generations = Number(option('generations', '400'));
-  const workers = Math.max(1, Number(option('workers', String(availableParallelism() - 1))));
+  // A core is left to the rest of the machine, unless it has only the one.
+  const workers = Number(option('workers', String(Math.max(1, availableParallelism() - 1))));
   const json = option('json', '');
   const out = option('out', 'src/core/champions.ts');
   // Only the real circuits ship a champion: a procedural seed-<n> track is refused too.
@@ -93,6 +95,14 @@ async function main(option: (name: string, fallback: string) => string): Promise
   if (unknown.length > 0) {
     console.error(`unknown circuit in --track: ${unknown.join(', ')} (known: ${CHECK_TRACK_IDS.join(', ')})`);
     process.exit(1);
+  }
+  // Anything else trains nothing: with no seed or no worker the run would wait on answers that never
+  // come, and with no generation no circuit would get a champion. Checked before --out is touched.
+  for (const [name, value] of [['seeds', seeds], ['generations', generations], ['workers', workers]] as const) {
+    if (!Number.isSafeInteger(value) || value < 1) {
+      console.error(`--${name} must be a positive integer, not ${option(name, '')}`);
+      process.exit(1);
+    }
   }
   // Both are written only after all the training, so a bad path would throw that work away: try
   // them now. Appending nothing creates the file if needed and fails on a bad folder, but leaves
@@ -168,7 +178,10 @@ async function main(option: (name: string, fallback: string) => string): Promise
     );
   }
 
-  writeFileSync(out, renderChampions(mergeChampions(CHAMPIONS, entries)));
+  // A driver of another simulator is dropped rather than kept, whatever circuits this run trains:
+  // the page refuses it, and the tests fail while it is in the file.
+  const kept = CHAMPIONS.filter((e) => e.brainVersion === BRAIN_VERSION);
+  writeFileSync(out, renderChampions(mergeChampions(kept, entries)));
   const cpu = outcomes.reduce((sum, o) => sum + o.seconds, 0);
   console.log(`\n${tasks.length} treinos em ${wall.toFixed(0)} s (${workers} threads, ${cpu.toFixed(0)} s de CPU somados)`);
   console.log(`${entries.length} de ${tracks.length} campeões gravados em ${out}`);

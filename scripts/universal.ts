@@ -14,9 +14,11 @@
  * The pick is then checked on all twelve circuits and on twenty drawn tracks no driver trains on.
  * It goes into src/core/champions.ts (`--out <file>` writes elsewhere) only if it completes 8 of the
  * twelve, its unseen circuit included, and beats the universal driver the file holds, checked again
- * the same way; the circuit champions in the file stay as they are. `--json <file>` also writes
- * what was found. On Windows give both paths relative to the project: npm mangles an absolute path
- * with spaces, even in quotes. Its holdout, seed and generation are enough to train it again.
+ * the same way; one trained for another BRAIN_VERSION counts as none. The circuit champions in the
+ * file stay as they are, but for those of another BRAIN_VERSION, which are dropped. `--json <file>`
+ * also writes what was found. On Windows give both paths relative to the project: npm mangles an
+ * absolute path with spaces, even in quotes. Its holdout, seed and generation are enough to train
+ * it again.
  */
 import { writeFileSync } from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -34,7 +36,6 @@ import { argmax } from '../src/evolution/optimizer';
 import {
   CHAMPION_ALGORITHM,
   CHAMPION_POPULATION,
-  compareUniversal,
   DRAWN_CHECK_IDS,
   mergeChampions,
   passesUniversal,
@@ -42,6 +43,7 @@ import {
   renderChampions,
   sumScores,
   UNIVERSAL_MIN_COMPLETED,
+  writesUniversal,
   type UniversalCandidate,
   type UniversalReport,
 } from './championTools';
@@ -161,7 +163,10 @@ async function main(option: (name: string, fallback: string) => string): Promise
       seed,
       holdout,
     };
-    writeFileSync(out, renderChampions(mergeChampions(CHAMPIONS, [entry])));
+    // A driver of another simulator is dropped rather than kept: the page refuses it, and the tests
+    // fail while it is in the file.
+    const kept = CHAMPIONS.filter((e) => e.brainVersion === BRAIN_VERSION);
+    writeFileSync(out, renderChampions(mergeChampions(kept, [entry])));
   }
   // Only what decides the result goes in, neither the paths nor any clock, so the same training
   // writes the same file.
@@ -238,9 +243,9 @@ function checkUniversal(genome: Float32Array): UniversalReport {
 }
 
 /**
- * Why the new universal driver does not go into the file, or null if it does. The one the file
- * holds is checked again rather than trusted, since its entry says nothing of the drawn tracks, and
- * what it does is printed beside the new one's summary.
+ * Why the new universal driver does not go into the file, or null if it does (writesUniversal). The
+ * one the file holds is checked again rather than trusted, since its entry says nothing of the drawn
+ * tracks, and what it does is printed beside the new one's summary.
  */
 function whyNotWritten(report: UniversalReport, holdout: string, genome: string): string | null {
   // The summary just printed says how many it completed and whether the holdout was one.
@@ -249,19 +254,25 @@ function whyNotWritten(report: UniversalReport, holdout: string, genome: string)
   // The page reads the file with decodeGenome: a genome it would refuse must not ship.
   if (!decodeGenome(genome, size)) return 'o genoma não se lê de volta';
   const current = championFor(UNIVERSAL_ID);
-  if (!current) return null;
-  const currentGenome = decodeGenome(current.genome, size);
-  if (!currentGenome) {
-    console.log('O universal do arquivo não se lê de volta: este fica no lugar dele.');
-    return null;
+  // writesUniversal does not race it: say why it is passed over.
+  if (current && current.brainVersion !== BRAIN_VERSION) {
+    console.log(`O universal do arquivo é de outra versão do simulador (BRAIN_VERSION ${current.brainVersion}, não ${BRAIN_VERSION}): este fica no lugar dele.`);
   }
-  const held = checkUniversal(currentGenome);
-  console.log(
-    `Universal do arquivo (fora do treino: ${current.holdout}, seed ${current.seed}, geração ${current.generations}): ` +
-      `completou ${held.results.filter((result) => result.completed).length} de ${CHECK_TRACK_IDS.length}, ` +
-      `pistas sorteadas: ${held.drawnCompleted} de ${DRAWN_CHECK_IDS.length}.`,
-  );
-  return compareUniversal(report, held) < 0 ? null : 'não supera o universal do arquivo';
+  const check = (held: ChampionEntry): UniversalReport | null => {
+    const heldGenome = decodeGenome(held.genome, size);
+    if (!heldGenome) {
+      console.log('O universal do arquivo não se lê de volta: este fica no lugar dele.');
+      return null;
+    }
+    const heldReport = checkUniversal(heldGenome);
+    console.log(
+      `Universal do arquivo (fora do treino: ${held.holdout}, seed ${held.seed}, geração ${held.generations}): ` +
+        `completou ${heldReport.results.filter((result) => result.completed).length} de ${CHECK_TRACK_IDS.length}, ` +
+        `pistas sorteadas: ${heldReport.drawnCompleted} de ${DRAWN_CHECK_IDS.length}.`,
+    );
+    return heldReport;
+  };
+  return writesUniversal(report, holdout, current, BRAIN_VERSION, check) ? null : 'não supera o universal do arquivo';
 }
 
 /** The number with its sign, + included. */

@@ -169,3 +169,23 @@ export function compareUniversal(a: UniversalReport, b: UniversalReport): number
   const poles = poleTimes();
   return compareOverall(overallOf(a.results, poles), overallOf(b.results, poles));
 }
+
+/**
+ * Whether a new universal driver, checked as `report`, goes into the file: it must pass
+ * (passesUniversal), then do better (compareUniversal) than `held`, the universal driver the file
+ * holds, which `check` races again and gives null for when its genome no longer reads back. A held
+ * driver of another `brainVersion` counts as absent and is not raced: it no longer drives the way it
+ * did when it was trained, and keeping it would leave the file with a driver the page refuses.
+ */
+export function writesUniversal(
+  report: UniversalReport,
+  holdout: string,
+  held: ChampionEntry | undefined,
+  brainVersion: string,
+  check: (held: ChampionEntry) => UniversalReport | null,
+): boolean {
+  if (!passesUniversal(report.results, holdout)) return false;
+  if (held === undefined || held.brainVersion !== brainVersion) return true;
+  const heldReport = check(held);
+  return heldReport === null || compareUniversal(report, heldReport) < 0;
+}
