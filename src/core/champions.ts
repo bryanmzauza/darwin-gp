@@ -114,6 +114,15 @@ export const CHAMPIONS: ChampionEntry[] = [
     "brainVersion": "2",
     "generations": 376,
     "seed": 1
+  },
+  {
+    "trackId": "universal",
+    "genome": "RqKMPxNUJL9uO0e/KRU2P0/gqT8vEhY/jtIxP6AdUr94JG8+ftK9PSOiEb+oBwrAGTiEPiieJb+3cwI/xUA8P+J0ND+OHZG8vEnKPZJ0Vb5YLC8/AKtuPww+475Kf/Q+/h32vfkh3L4FwPg/JAqzP9CdJb5DtrS9ZMtsv7ixBbyPUkO/FueJvtj9jD/UmR4/d0bgvuVZEb9ZNIg+1bz1PIIlKD5qZYm/Exi0PjA3db90W9++/ruAPyBxNT/es4A8sJGlP2NDwTw11JY+lJQBvzfPmL9qPIw+g+6qvT4w6r4sjqo/Bi+GPvlWMz7cAle+dpelvxJA6j09YpE/rPNrv874wTu2fRw/SR2Ev4Sh1j3rKsi+mIlZPRh4db5v6Hm/qSiGPQj0Bb1mdwA+oLfgvoBkmL+/B9o/WuNxv+QeIr/+m5i/Dd05vhwEID97CyY/OIqPPy4Mlb1EOwy/lIzrPu64qz/bPT++WbsYPuHJdT+jW6G+vVoHPjsS2r50Fdg+qgkfQDjbhz8twgu/81Hrvk/eL7+uXaE8OQxTv0B1u79Evqe/OU34v7HSAz+W0u48Dc+lP7r+Xr7aWPw+qsHZP5V4BkB1Qlm+pGuzPfo0Rb8LvRO/N4krvlCW6b6vJz293QPXvmf46r3wm6s+s4tnP+bOFT8e+R2+CYazP4zEoT9Kxdk+ai3JPfa4Yj9nrcS+o9IMv8AuC77H8Zm+ozqRPsFgJT9z0aw/IgDdPjbRRb//pI2+vD0lPwUdIb6ZOTE/nDUEv/cDWb8kfFo/zDz1Pqh5lD6hPGu/BgB6PtfhAb/CppC+219+vcTrCcCNKRQ/eWSTv6I0Br/ZEoU+KGiSP0Ke2D7P98o++5m7vnZDLb5ZWhq+Pzt2P+zgvT6SLZe/wI6CP3LBvj2DfAW+i65NPaQuZr4gB/q/M21GvzXNBT6sh3u/S26OP9jWsr64lAXAOvUrv2Kmkj4hRy0/uRfSvi+4oL/AXRy/dwNCPsYEP79wwdy+REwDPv74tz9l74K8rBZYP53thT/ams29t/+6PjmIWT9ejoG+petwvjHvLj8S3Yg+NkwOvbvQWL/OfhO/CuIuv357wb1DfEu8a+3sPcJ0CD+wW3G/OE3rv7b3zD7X3IM/2hlqv+CSIz4IF3k+qf2Dv+VGZz0xTDs+bfcQvnT1SL1+7x2/0dw8v1GW1b8laTm/Rti7veps2b6uHM48iTRTPTLwuz/CWMc/XXCsPpwXHL9AgRc/MMjPvgY56b5I7Sg+dw4rvghmZL/xhaY8cojEPtnZsb71dJW/Y6IpPgx6Q76Ajde7hThuvx1za71dFgW/rC9bvVqUPb95lxM+itGOPkxZSj95uuk+scaoP2rl4T4nOBo/hj1cv3p8iD6joHC+4Zo2PvEOvT+WkYk8F5CLPpVZN7+oZCk+5rexPsPhFj9NmCu/kTHzvgxJMD+oSv2+HMl7vvKvyr1A/M++76+tv7+R9z3XXxTA6fM5PDxdJj++36M8OYscPlUkVL+hVrq/cZx2v93TTD8WhhQ+LiWsPrEcdL/dVAw/shMgvuGjgD4nKSa/+fknP0howL5X4jw/xe2mPd0O6b4ya4U+7dcMPxnCrj4yIyI+72i1P/CZgb5uMIu95p8dvvI+jr8qeQO/zJd/voIIbDyQTg6/NhOYO/thm79JXFM//mrwvpvKbT/W24K+diGrv7S9cj+8h1o/uwIZPl2qPj/FTYw/XU6VP/tDV75m8QY+v+6avuyI979qcgI/JTkvv1xsvr/BgE+/RUSLPwZE7j4gqcC9TXnrvmawkr8=",
+    "lapTime": null,
+    "brainVersion": "2",
+    "generations": 263,
+    "seed": 1,
+    "holdout": "interlagos"
   }
 ];
 
