@@ -4,7 +4,8 @@
  *
  * Every request goes through the same steps, in this order:
  *  1. the origin: another site's page gets nothing done but a GET, and a preflight is answered here;
- *  2. the limits per address, an IPv6 one counted by its /64: 10 sends an hour, 120 other requests a minute;
+ *  2. the limits per address, an IPv6 one counted by its /64: 10 sends an hour, 30 renames and deletes
+ *     an hour (none counted with the administrator's token), 120 other requests a minute;
  *  3. the route.
  * The times the ranking counts are the server's own: a driver sent is raced by the check queue, and
  * whatever times its body carries are never read.
@@ -71,6 +72,7 @@ export interface ApiDeps {
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const SENDS_PER_HOUR = 10;
+const EDITS_PER_HOUR = 30;
 const READS_PER_MINUTE = 120;
 
 /** 9 bytes make an id of 12 base64url characters. */
@@ -190,6 +192,7 @@ export function createApi(deps: ApiDeps): Api {
   const { records, queue, config, now, random, nameRng } = deps;
   const clock = () => now().getTime();
   const sends = new RateLimiter(SENDS_PER_HOUR, HOUR, clock);
+  const edits = new RateLimiter(EDITS_PER_HOUR, HOUR, clock);
   const reads = new RateLimiter(READS_PER_MINUTE, MINUTE, clock);
   const adminDigest = config.adminToken === null ? null : digest(config.adminToken);
   const weightCount = genomeSize(netShape(defaultConfig));
@@ -337,6 +340,8 @@ export function createApi(deps: ApiDeps): Api {
     // The same rules as a name typed in the page, and the name kept as they tidy it.
     const valid = validateName(name);
     if (valid === null) return fail('bad-name');
+    // The name it has already: nothing to write.
+    if (valid === record.name) return ok({ pilot: publicPilot(record) });
     // Found just above, with nothing run in between.
     return ok({ pilot: publicPilot(records.rename(id, valid)!) });
   }
@@ -371,10 +376,14 @@ export function createApi(deps: ApiDeps): Api {
     // anything is counted, read or raced. A request with no Origin is curl or the administrator.
     if (headers.origin !== undefined && !('Access-Control-Allow-Origin' in cors) && method !== 'GET') return fail('forbidden');
     if (method === 'OPTIONS') return { status: 204, headers: PREFLIGHT };
-    // Every send counts, taken or refused: a refused one still cost a parse, and maybe a race.
     const isSend = method === 'POST' && request.path === RANKING_PATHS.pilots;
-    const taken = (isSend ? sends : reads).take(limitKey(request.ip));
-    if (!taken.ok) return fail('rate-limited', { 'Retry-After': String(taken.retryAfter) });
+    const isEdit = (method === 'PATCH' || method === 'DELETE') && segmentAfter(request.path, `${RANKING_PATHS.pilots}/`) !== null;
+    // Every send counts, taken or refused: a refused one still cost a parse, and maybe a race. So does
+    // every rename or delete, each a rewrite of the whole file, but the administrator's: a flood must
+    // not hold up its moderation.
+    const limiter = isSend ? sends : isEdit ? (isAdmin(bearerToken(headers)) ? null : edits) : reads;
+    const taken = limiter?.take(limitKey(request.ip));
+    if (taken && !taken.ok) return fail('rate-limited', { 'Retry-After': String(taken.retryAfter) });
     // The HTTP side cuts a body off at this size already; this keeps the API whole on its own.
     if (Buffer.byteLength(request.body) > MAX_BODY_BYTES) return fail('too-large');
     return route(request);

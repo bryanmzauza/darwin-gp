@@ -38,7 +38,7 @@ Uma variável errada faz o servidor sair com código 1 e uma linha dizendo qual.
 
 - uma ou duas threads de recálculo (os núcleos menos um, no máximo duas);
 - até 16 envios esperando, e acima disso a resposta "ocupado" (503);
-- por IP, 10 envios por hora e 120 outros pedidos por minuto (um endereço IPv6 conta pelo seu /64, o bloco de uma conexão);
+- por IP, 10 envios por hora, 30 renomeações ou remoções por hora (as feitas com o token de administrador não contam) e 120 outros pedidos por minuto (um endereço IPv6 conta pelo seu /64, o bloco de uma conexão);
 - corpo de até 16 KB.
 
 ## Serviço `systemd`

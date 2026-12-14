@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -384,6 +384,76 @@ describe('ranking API', () => {
     assert.equal(limited.headers['Retry-After'], '3600');
     // The next /64 is another connection.
     assert.equal((await ask('POST', '/api/pilotos', { body: {}, ip: '2001:db8:1:3::1' })).status, 422);
+  });
+
+  it('gives renames and deletes a budget of their own, 30 an hour per address', async (t) => {
+    const { ask, submit, clock } = server(t, { run: quickRun });
+    const sent = await submit(sendBody(), '203.0.113.30');
+    const path = `/api/pilotos/${sent.pilot.id}`;
+    const owner = bearer(sent.editToken!);
+    const names = ['Lince Sereno', 'Garça Veloz'];
+    const A = '203.0.113.31';
+    // Every one counts, taken or refused.
+    for (let i = 0; i < 28; i++) assert.equal((await ask('PATCH', path, { body: { name: names[i % 2] }, headers: owner, ip: A })).status, 200, `rename ${i + 1}`);
+    for (let i = 0; i < 2; i++) assert.equal((await ask('DELETE', path, { headers: owner, ip: A })).status, 403, `delete ${i + 1}`);
+    const limited = await ask('PATCH', path, { body: { name: 'Onça Veloz' }, headers: owner, ip: A });
+    assert.equal(limited.status, 429);
+    assert.deepEqual(read(limited), { error: 'rate-limited' });
+    assert.equal(limited.headers['Retry-After'], '3600');
+    assert.equal((await ask('DELETE', path, { headers: owner, ip: A })).status, 429);
+    // Reads are counted apart, and the renames took none of them.
+    for (let i = 0; i < 120; i++) assert.equal((await ask('GET', '/api/ranking/geral', { ip: A })).status, 200, `read ${i + 1}`);
+    // Another address renames.
+    assert.equal((await ask('PATCH', path, { body: { name: 'Onça Veloz' }, headers: owner, ip: '203.0.113.32' })).status, 200);
+
+    clock.ms += 60 * 60_000;
+    assert.equal((await ask('PATCH', path, { body: { name: 'Lince Sereno' }, headers: owner, ip: A })).status, 200);
+  });
+
+  it('never holds the administrator to that budget', async (t) => {
+    const { ask, submit, records } = server(t, { run: quickRun });
+    const sent = await submit(sendBody(), '203.0.113.33');
+    const path = `/api/pilotos/${sent.pilot.id}`;
+    const owner = bearer(sent.editToken!);
+    const names = ['Lince Sereno', 'Garça Veloz'];
+    // The administrator's renames take nothing from the address's budget.
+    const D = '203.0.113.34';
+    for (let i = 0; i < 35; i++) assert.equal((await ask('PATCH', path, { body: { name: names[i % 2] }, headers: bearer(ADMIN), ip: D })).status, 200, `admin rename ${i + 1}`);
+    assert.equal((await ask('PATCH', path, { body: { name: 'Onça Veloz' }, headers: owner, ip: D })).status, 200);
+
+    // Moderation during a flood: an address past its 30 still renames and deletes with the admin token.
+    const C = '203.0.113.35';
+    for (let i = 0; i < 30; i++) assert.equal((await ask('PATCH', path, { body: { name: names[i % 2] }, headers: owner, ip: C })).status, 200, `rename ${i + 1}`);
+    assert.equal((await ask('PATCH', path, { body: { name: 'Onça Veloz' }, headers: owner, ip: C })).status, 429);
+    assert.equal((await ask('PATCH', path, { body: { name: 'Onça Veloz' }, headers: bearer(ADMIN), ip: C })).status, 200);
+    assert.equal((await ask('DELETE', path, { headers: bearer(ADMIN), ip: C })).status, 204);
+    assert.equal(records.list().length, 0);
+  });
+
+  it('writes nothing for a rename to the name the driver has', async (t) => {
+    const { ask, submit, records, config } = server(t, { run: quickRun });
+    const sent = await submit(sendBody(fixture.genome, { name: 'Lince Sereno' }));
+    assert.equal(sent.pilot.name, 'Lince Sereno');
+    const path = `/api/pilotos/${sent.pilot.id}`;
+    const file = join(config.dataDir, 'ranking.json');
+    const bytes = readFileSync(file);
+    const written = statSync(file).mtimeMs;
+    const renames = t.mock.method(records, 'rename');
+    // The name as the rules tidy it is the one it has.
+    for (const name of ['Lince Sereno', '  Lince   Sereno ']) {
+      const response = await ask('PATCH', path, { body: { name }, headers: bearer(sent.editToken!) });
+      assert.equal(response.status, 200, name);
+      assert.deepEqual(read<{ pilot: PublicPilot }>(response).pilot, sent.pilot, name);
+    }
+    assert.equal(renames.mock.callCount(), 0);
+    assert.deepEqual(readFileSync(file), bytes);
+    assert.equal(statSync(file).mtimeMs, written);
+
+    // Another name is written.
+    const renamed = await ask('PATCH', path, { body: { name: 'Garça Veloz' }, headers: bearer(sent.editToken!) });
+    assert.equal(read<{ pilot: PublicPilot }>(renamed).pilot.name, 'Garça Veloz');
+    assert.equal(renames.mock.callCount(), 1);
+    assert.notDeepEqual(readFileSync(file), bytes);
   });
 
   it('answers its allowed origins only', async (t) => {
