@@ -160,11 +160,19 @@ function start(): void {
   });
   const server = createHttpServer(api, config);
   const where = config.host === null ? `every interface, port ${config.port}` : `${config.host}:${config.port}`;
-  server.once('error', (error) => {
+  let listening = false;
+  server.on('error', (error) => {
+    // Once listening, a server that errs may go on answering wrong, health ok and every send a 500:
+    // it ends instead, and the service manager starts it again (Restart=on-failure).
+    if (listening) {
+      console.error(`ranking: the server failed, stopping: ${error.message}`);
+      process.exit(1);
+    }
     stopWith(`cannot listen on ${where}: ${error.message}`);
     void checks.close();
   });
   server.listen({ port: config.port, ...(config.host === null ? {} : { host: config.host }) }, () => {
+    listening = true;
     const count = records.list().length;
     const file = resolve(join(config.dataDir, FILE_NAME));
     console.log(`Darwin GP ranking on ${where}, ${count} driver${count === 1 ? '' : 's'} in ${file}`);
