@@ -47,6 +47,8 @@ export interface ApiRequest {
   body: string;
   /** The client's address, as server/main.ts reads it. */
   ip: string;
+  /** Whether the client has gone, so that its answer can no longer reach it; left out, it never has. */
+  gone?: () => boolean;
 }
 
 export interface ApiResponse {
@@ -245,9 +247,19 @@ export function createApi(deps: ApiDeps): Api {
     throw new Error(`no free driver id in ${ID_DRAWS} draws`);
   }
 
-  /** Waits for the driver's times, then stores it, named, with the hash of a new edit token. */
-  async function store(submission: Submission, check: Promise<CircuitResult[]>): Promise<{ record: PilotRecord; token: string }> {
+  /**
+   * Waits for the driver's times, then stores it, named, with the hash of a new edit token; stores
+   * nothing, and gives null, when its sender has gone by then.
+   */
+  async function store(
+    submission: Submission,
+    check: Promise<CircuitResult[]>,
+    gone: () => boolean,
+  ): Promise<{ record: PilotRecord; token: string } | null> {
     const results = await check;
+    // Stored, it would answer the sender's next try as a copy, with no token to rename it ever: that
+    // try is a fresh send instead, and a copy waiting on this one is checked itself.
+    if (gone()) return null;
     const ancestor = ancestorOf(submission);
     const name =
       (submission.name === null ? null : validateName(submission.name)) ??
@@ -290,12 +302,12 @@ export function createApi(deps: ApiDeps): Api {
       if (stored) return sent(stored, null);
       const pending = checking.get(submission.hash);
       if (!pending) break;
-      // Stored, the first copy is found above; failed, this one is checked itself.
+      // Stored, the first copy is found above; failed, or left by its sender, this one is checked itself.
       await pending;
     }
     const check = queue.check(submission.genomeText);
     if (!check) return fail('busy');
-    const work = store(submission, check);
+    const work = store(submission, check, request.gone ?? (() => false));
     // Set before anything else can run, so that a copy arriving from now on waits for this one.
     checking.set(
       submission.hash,
@@ -304,8 +316,10 @@ export function createApi(deps: ApiDeps): Api {
         () => undefined,
       ),
     );
-    const { record, token } = await work;
-    return sent(record, token);
+    const stored = await work;
+    // The sender has gone: nobody reads this answer, and no fault of the server's is there to log.
+    if (stored === null) return fail('internal');
+    return sent(stored.record, stored.token);
   }
 
   function ranking(board: string, query: URLSearchParams): Answer {

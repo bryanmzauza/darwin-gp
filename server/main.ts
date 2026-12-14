@@ -97,6 +97,9 @@ async function serve(request: IncomingMessage, response: ServerResponse, api: Ap
     headers,
     body,
     ip: clientIp(request.socket.remoteAddress, headers['x-forwarded-for'], config.trustProxy),
+    // Set when the client hangs up before its answer is written. Not the request's own `destroyed`
+    // or 'close': those come as soon as the body is read, whoever is still there.
+    gone: () => response.destroyed,
   });
   send(response, answer);
 }

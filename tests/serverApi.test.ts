@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import type { GoldenFixture } from '../scripts/goldenRun';
-import { createApi, type ApiResponse } from '../server/api';
+import { createApi, type ApiRequest, type ApiResponse } from '../server/api';
 import { CheckQueue, inProcessRun, type CheckRun } from '../server/checker';
 import type { ServerConfig } from '../server/config';
 import { clientIp, createHttpServer } from '../server/main';
@@ -63,6 +63,9 @@ const sendBody = (genome = fixture.genome, changes: Record<string, unknown> = {}
 const noLaps = (): CircuitResult[] => CHECK_TRACK_IDS.map((trackId) => ({ trackId, completed: false, lapTime: null, distance: 0 }));
 const quickRun: CheckRun = async () => noLaps();
 
+/** Resolves once every promise callback already queued has run: all a request does before it waits on a race. */
+const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 interface Ask {
@@ -70,6 +73,8 @@ interface Ask {
   body?: unknown;
   headers?: Record<string, string>;
   ip?: string;
+  /** Whether the sender has gone, as server/main.ts tells it; left out, it never has. */
+  gone?: () => boolean;
 }
 
 /**
@@ -95,7 +100,7 @@ function server(t: TestContext, options: { config?: Partial<ServerConfig>; run?:
   const queue = options.queue ?? new CheckQueue(options.run ?? inProcessRun(cfg), 2, 16);
   const clock = { ms: START };
   const api = createApi({ records, queue, config, now: () => new Date(clock.ms), random: options.random ?? randomBytes, nameRng: createRng(1) });
-  const ask = (method: string, target: string, { body, headers = {}, ip = '203.0.113.1' }: Ask = {}): Promise<ApiResponse> => {
+  const ask = (method: string, target: string, { body, headers = {}, ip = '203.0.113.1', gone }: Ask = {}): Promise<ApiResponse> => {
     const url = new URL(target, 'http://localhost');
     return api({
       method,
@@ -104,6 +109,7 @@ function server(t: TestContext, options: { config?: Partial<ServerConfig>; run?:
       headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])),
       body: body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body),
       ip,
+      gone,
     });
   };
   /** Sends a driver and wants it taken. */
@@ -676,6 +682,64 @@ describe('ranking API', () => {
     assert.equal(logged.mock.callCount(), 2);
   });
 
+  it('stores nothing for a sender that has gone before its check ends', async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const held: Array<() => void> = [];
+    const { ask, records } = server(t, { run: () => new Promise((resolve) => held.push(() => resolve(noLaps()))) });
+    let left = false;
+    const first = ask('POST', '/api/pilotos', { body: sendBody(), ip: '203.0.113.40', gone: () => left });
+    await settled();
+    assert.equal(held.length, 1);
+    // The page's time-out, or a page left or reloaded, while its driver is raced.
+    left = true;
+    const before = records.list();
+    held.shift()!();
+    assert.equal((await first).status, 500);
+    assert.equal(records.list(), before);
+    assert.equal(records.list().length, 0);
+    // Nobody reads that answer: it is no failure of the server's.
+    assert.equal(logged.mock.callCount(), 0);
+
+    // Its next try is a fresh send, with its token, rather than a copy of a driver it cannot edit.
+    const again = ask('POST', '/api/pilotos', { body: sendBody(), ip: '203.0.113.40' });
+    await settled();
+    held.shift()!();
+    const response = await again;
+    assert.equal(response.status, 201);
+    const sent = read<SubmitResult>(response);
+    assert.equal(sent.duplicate, false);
+    assert.match(sent.editToken!, /^[A-Za-z0-9_-]{22}$/);
+    assert.equal(records.byId(sent.pilot.id)!.tokenHash, sha256(sent.editToken!));
+    assert.equal(records.list().length, 1);
+  });
+
+  it('checks a copy itself when the sender it waited on has gone', async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const held: Array<() => void> = [];
+    const { ask, records } = server(t, { run: () => new Promise((resolve) => held.push(() => resolve(noLaps()))) });
+    let left = false;
+    const first = ask('POST', '/api/pilotos', { body: sendBody(), ip: '203.0.113.41', gone: () => left });
+    const second = ask('POST', '/api/pilotos', { body: sendBody(fixture.genome, { name: 'Outro Nome' }), ip: '203.0.113.42' });
+    await settled();
+    // The second waits for the first rather than racing too.
+    assert.equal(held.length, 1);
+    left = true;
+    held.shift()!();
+    assert.equal((await first).status, 500);
+    await settled();
+    // Nothing was stored for it to answer with: it is raced itself.
+    assert.equal(held.length, 1);
+    held.shift()!();
+    const response = await second;
+    assert.equal(response.status, 201);
+    const sent = read<SubmitResult>(response);
+    assert.equal(sent.duplicate, false);
+    assert.equal(sent.pilot.name, 'Outro Nome');
+    assert.equal(records.byId(sent.pilot.id)!.tokenHash, sha256(sent.editToken!));
+    assert.equal(records.list().length, 1);
+    assert.equal(logged.mock.callCount(), 0);
+  });
+
   it('draws another id when the one drawn is taken', async (t) => {
     const taken = Buffer.alloc(9, 1);
     const free = Buffer.alloc(9, 2);
@@ -755,6 +819,65 @@ describe('ranking API', () => {
       ((await ranked.json()) as { rows: OverallRow[] }).rows.map((row) => row.id),
       [result.pilot.id],
     );
+  });
+
+  it('stores nothing for a sender that hangs up while its driver is raced, through HTTP', async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let started = () => {};
+    const racing = new Promise<void>((resolve) => (started = resolve));
+    const { api, config, records } = server(t, {
+      run: async () => {
+        started();
+        await gate;
+        return noLaps();
+      },
+    });
+    // Each request as the HTTP side hands it to the API, with the API's answer.
+    const seen: Array<{ request: ApiRequest; answer: Promise<ApiResponse> }> = [];
+    const http = createHttpServer((request) => {
+      const answer = api(request);
+      seen.push({ request, answer });
+      return answer;
+    }, config);
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+    t.after(
+      () =>
+        new Promise<void>((resolve) => {
+          http.closeAllConnections();
+          http.close(() => resolve());
+        }),
+    );
+    const base = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+    const post = (signal?: AbortSignal) =>
+      fetch(`${base}/api/pilotos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sendBody()), signal });
+
+    const controller = new AbortController();
+    const sending = post(controller.signal);
+    await racing;
+    const [{ request, answer }] = seen;
+    assert.equal(request.gone!(), false);
+    // What the page's time-out does, and a page left or reloaded.
+    controller.abort();
+    await assert.rejects(sending, { name: 'AbortError' });
+    // The server learns it when the socket closes.
+    for (let wait = 0; !request.gone!(); wait++) {
+      assert.ok(wait < 200, 'the server never saw the client go');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    open();
+    assert.equal((await answer).status, 500);
+    assert.equal(records.list().length, 0);
+    assert.equal(logged.mock.callCount(), 0);
+
+    // Its next try is a fresh send, with its token.
+    const again = await post();
+    assert.equal(again.status, 201);
+    const sent = (await again.json()) as SubmitResult;
+    assert.equal(sent.duplicate, false);
+    assert.match(sent.editToken!, /^[A-Za-z0-9_-]{22}$/);
+    assert.equal(records.list().length, 1);
   });
 });
 
